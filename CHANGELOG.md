@@ -42,5 +42,5 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Removed
 - Travis CI, Scrutinizer and Yeoman configuration; all three are out of use
 - `clue/graph-composer` and the generated dependency SVG. The dependency graph is now
-  rendered from `composer.json` into the README as Mermaid, showing direct dependencies
-  only, and the pipeline fails if it goes stale
+  rendered from `composer.json` into the README as Mermaid, showing the direct runtime
+  dependencies only, and the pipeline fails if it goes stale

@@ -4,12 +4,14 @@
 /**
  * Antibot
  *
- * Renders the direct Composer dependencies as a Mermaid graph and writes it into the
+ * Renders the direct runtime dependencies as a Mermaid graph and writes it into the
  * marked block of the README. Mermaid is rendered natively by both GitLab and GitHub,
  * so the picture needs no build step, no committed image and no external service.
  *
- * Only *direct* dependencies are shown. A graph of the transitive closure would mostly
- * depict the ecosystems of the development tools, which say nothing about this library.
+ * Two restrictions make the picture worth looking at. Only *direct* dependencies are
+ * drawn — the transitive closure would mostly depict other people's ecosystems. And
+ * development tools are left out entirely: the graph answers what an application takes
+ * on by requiring this library, and a test runner is no part of that.
  *
  * The pipeline runs this and refuses a commit in which the result differs from what is
  * checked in — that is what keeps the picture honest.
@@ -67,8 +69,7 @@ function node(string $id, string $name, string $constraint): string
     return sprintf('    %s["%s<br/>%s"]', $id, $name, str_replace('|', '&#124;', $constraint));
 }
 
-list($platform, $packages)       = partition($manifest['require'] ?? []);
-list($devPlatform, $devPackages) = partition($manifest['require-dev'] ?? []);
+list($platform, $packages) = partition($manifest['require'] ?? []);
 
 $lines = ['graph LR', sprintf('    root(["%s"])', $manifest['name'])];
 $edges = [];
@@ -84,12 +85,6 @@ foreach ($packages as $name => $constraint) {
     $id      = 'r' . $index++;
     $lines[] = node($id, $name, $constraint);
     $edges[] = sprintf('    root --> %s', $id);
-}
-
-foreach (array_merge($devPlatform, $devPackages) as $name => $constraint) {
-    $id      = 'd' . $index++;
-    $lines[] = node($id, $name, $constraint);
-    $edges[] = sprintf('    root -. dev .-> %s', $id);
 }
 
 $graph = implode(PHP_EOL, array_merge($lines, $edges));

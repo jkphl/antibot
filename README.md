@@ -102,8 +102,9 @@ Please find the [full documentation](doc/index.md) in the `doc` directory.
 
 ## Dependencies
 
-Direct dependencies only. The graph is generated from `composer.json` by
-`composer depgraph`, and the pipeline refuses any commit in which it has gone stale.
+What an application takes on by requiring this library — direct runtime dependencies,
+no development tools. The graph is generated from `composer.json` by `composer depgraph`,
+and the pipeline refuses any commit in which it has gone stale.
 
 <!-- dependencies:start -->
 
@@ -113,21 +114,9 @@ graph LR
     p0["php<br/>^7.4 &#124;&#124; ^8.0"]
     r1["psr/http-message<br/>^1.1 &#124;&#124; ^2.0"]
     r2["psr/log<br/>^1.1 &#124;&#124; ^2.0 &#124;&#124; ^3.0"]
-    d3["monolog/monolog<br/>^2.9"]
-    d4["nyholm/psr7<br/>^1.8"]
-    d5["nyholm/psr7-server<br/>^1.1"]
-    d6["phpmd/phpmd<br/>^2.15"]
-    d7["phpunit/phpunit<br/>^9.6"]
-    d8["squizlabs/php_codesniffer<br/>^3.13"]
     root --> p0
     root --> r1
     root --> r2
-    root -. dev .-> d3
-    root -. dev .-> d4
-    root -. dev .-> d5
-    root -. dev .-> d6
-    root -. dev .-> d7
-    root -. dev .-> d8
 ```
 
 <!-- dependencies:end -->
