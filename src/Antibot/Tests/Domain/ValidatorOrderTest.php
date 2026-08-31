@@ -76,6 +76,23 @@ class ValidatorOrderTest extends AbstractTestBase
     }
 
     /**
+     * Test that registration order decides between equal positions
+     *
+     * PHP's own sort makes no such promise before 8.0, so this is the library's, not
+     * the runtime's.
+     */
+    public function testEqualPositionsKeepRegistrationOrder(): void
+    {
+        $antibot = $this->createAntibot();
+        $antibot->addValidator(new RecordingValidator('first', 42));
+        $antibot->addValidator(new RecordingValidator('second', 42));
+        $antibot->addValidator(new RecordingValidator('third', 42));
+
+        $antibot->validate($this->createGetRequest());
+        $this->assertSame(['first', 'second', 'third'], RecordingValidator::getLog());
+    }
+
+    /**
      * Test that a whitelist hit stops the chain
      */
     public function testWhitelistShortCircuitsTheChain(): void

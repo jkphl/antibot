@@ -53,10 +53,12 @@ class Antibot extends \Jkphl\Antibot\Domain\Antibot
      *
      * @param string $prefix Prefix
      *
+     * @throws \Jkphl\Antibot\Domain\Exceptions\RuntimeException If the instance is immutable
      * @api
      */
     public function setPrefix(string $prefix): void
     {
+        $this->checkImmutable();
         $prefix = trim($prefix);
         if (!strlen($prefix)) {
             throw new InvalidArgumentException(

@@ -29,6 +29,11 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - A honeypot submitted as an array is caught; the plain length check waved it through
 - The request method vector no longer depends on state left behind by an earlier
   validation run
+- `BanValidator` no longer shares its position with `IpBlacklistValidator`, and the
+  chain sorts stably, so equal positions keep registration order — `usort()` makes no
+  such promise before PHP 8.0
+- `setPrefix()` and `setParameterScope()` honour the immutability they were documented
+  to have; `setLogger()` and `block()` stay open on purpose
 
 ### Changed
 - Requires PHP 7.4 (`__serialize()` / `__unserialize()`); dependencies updated to the
@@ -40,6 +45,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   HMAC forgery, cross-session and cross-form replay, validator order and serialization
 
 ### Removed
+- `Ports\Contract\ActorInterface`, which nothing ever referenced
 - Travis CI, Scrutinizer and Yeoman configuration; all three are out of use
 - `clue/graph-composer` and the generated dependency SVG. The dependency graph is now
   rendered from `composer.json` into the README as Mermaid, showing the direct runtime

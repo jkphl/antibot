@@ -43,9 +43,9 @@ addresses first, so that nothing later can overrule them:
 
 | Position | Validator | What it looks at |
 |---:|---|---|
-| −1 | `IpWhitelistValidator` | Addresses that are always let through |
-| −1 | `IpBlacklistValidator` | Addresses that are never let through |
-| 10 | `BanValidator` | A subject (address or field value) that is currently banned |
+| 0 | `IpWhitelistValidator` | Addresses that are always let through |
+| 10 | `IpBlacklistValidator` | Addresses that are never let through |
+| 15 | `BanValidator` | A subject (address or field value) that is currently banned |
 | 20 | `ParameterBlacklistValidator` | A single field value against a lookup pool |
 | 30 | `DuplicateValidator` | Content that has been submitted before |
 | 40 | `ParameterSetValidator` | Whether the submitted field names match the ones handed out |

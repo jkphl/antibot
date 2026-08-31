@@ -88,15 +88,26 @@ class ValidatorChain
 
     /**
      * Sort the validators by their position
+     *
+     * Registration order decides between equal positions. PHP's own sort does not
+     * guarantee that before 8.0, and a chain whose order depends on the runtime is a
+     * chain nobody can reason about — so the index is part of the comparison.
      */
     public function sort(): void
     {
+        $indexed = [];
+        foreach ($this->validators as $index => $validator) {
+            $indexed[] = [$validator->getPosition(), $index, $validator];
+        }
+
         usort(
-            $this->validators,
-            function (ValidatorInterface $one, ValidatorInterface $other) {
-                return $one->getPosition() <=> $other->getPosition();
+            $indexed,
+            function (array $one, array $other) {
+                return ($one[0] <=> $other[0]) ?: ($one[1] <=> $other[1]);
             }
         );
+
+        $this->validators = array_column($indexed, 2);
     }
 
     /**

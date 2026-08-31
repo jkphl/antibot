@@ -5,6 +5,7 @@
 * [Validators](#validators)
 * [Reading the result](#reading-the-result)
 * [Blocking and bans](#blocking-and-bans)
+* [Hardening](#hardening)
 * [Integrating with a framework](#integrating-with-a-framework)
 * [Testing](#testing)
 
@@ -74,6 +75,11 @@ $antibot = new Antibot($sessionId, 'contact-form');
 
 All of these must be called **before** the first `armor()` or `validate()`; afterwards
 the instance is immutable and refuses further configuration with a `RuntimeException`.
+
+Two exceptions, both on purpose. `setLogger()` stays open because attaching a logger
+changes no decision. And `block()` stays open because it is used *during* a run: a
+validator that recognizes a banned subject blocks the instance long after configuration
+has closed.
 
 **`setSecret()` is worth the two minutes.** Without it the whole protection rests on the
 session identifier alone. Any per-installation constant will do — in TYPO3, for example,
@@ -168,17 +174,22 @@ page counters, tokens — has to be announced or tolerated via `tolerateUnexpect
 
 An optional third argument scopes the comparison, e.g. `'tx_form_formframework'`.
 
-### BanValidator (10) and DuplicateValidator (30)
+### BanValidator (15) and DuplicateValidator (30)
 
 Both need to remember something beyond the request and therefore take an
 `ExpiringStoreInterface`. The library ships an in-memory implementation for tests;
 durable storage is the integrator's job. See [Blocking and bans](#blocking-and-bans).
 
-### Lookup validators (−1, 20)
+### Lookup validators (0, 10, 20)
 
-`IpWhitelistValidator`, `IpBlacklistValidator` and `ParameterBlacklistValidator` take a
-`LookupStrategyInterface`. `ArrayLookupStrategy` covers small, static pools; anything
-larger belongs behind a strategy of your own.
+`IpWhitelistValidator` (0), `IpBlacklistValidator` (10) and
+`ParameterBlacklistValidator` (20) take a `LookupStrategyInterface`.
+`ArrayLookupStrategy` covers small, static pools; anything larger belongs behind a
+strategy of your own.
+
+A validator that does not declare a position of its own inherits −1 and therefore runs
+ahead of all of these. Where two validators share a position, registration order decides
+— the library sorts stably, which PHP's own `usort()` does not promise before 8.0.
 
 ## Reading the result
 
@@ -252,6 +263,48 @@ interface ExpiringStoreInterface
     public function forget(string $key): void;
 }
 ```
+
+## Hardening
+
+What the library does to resist an attacker who understands it, beyond the two
+mechanisms above. Each of these is pinned down by a test; the numbers were measured on
+PHP 7.4.
+
+**Timing checks cost the server nothing.** A submitted timestamp is the only candidate
+worth probing — anyone able to forge a matching HMAC for a different second could have
+submitted that second instead. Outside the window the submission is refused at once,
+rather than searching the window on its behalf. That turns the cheapest attack, an
+instant submission, from 24 ms of hashing into 0.27 ms.
+
+**Probing is capped.** Only a submission that carries no timestamp at all makes Antibot
+search backwards, and never further than `HmacValidator::MAXIMUM_TIMING_PROBES` seconds.
+Without the cap, leaving one field out bought roughly 7200 HMAC computations per
+request.
+
+**HMACs are compared with `hash_equals()`.** Loose comparison of two hexadecimal digests
+is the classic magic-hash trap under PHP 7, and a strict one still leaks timing.
+
+**A honeypot passes only when it comes back exactly as handed out.** An empty string is
+the one value a browser returns untouched. A lone space is not, and neither is an array
+— `strlen()` on an array yields `null`, and the plain length check used to wave that
+straight through.
+
+**A blocked instance poisons its own armor.** The HMAC it hands out cannot validate, so
+a ban that expires does not resurrect the forms issued while it was in force.
+
+**Collaborators never reach the signature.** Lookup strategies and stores are serialized
+as their class name, so the contents of a blacklist cannot rename the fields of forms
+that are already out there — and restoring such a validator is refused outright, because
+one missing its collaborator would answer yes to everything.
+
+**The validator order is the library's promise, not the runtime's.** Equal positions
+keep registration order.
+
+**An installation secret decouples the protection from the session generator.** Without
+`setSecret()` everything rests on the session identifier alone.
+
+**`setDataSources(Antibot::SOURCE_POST)`** keeps an attacker from supplying the armor
+through the query string.
 
 ## Integrating with a framework
 

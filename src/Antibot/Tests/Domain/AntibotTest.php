@@ -164,6 +164,35 @@ class AntibotTest extends AbstractTestBase
                 $antibot->addValidator($this->createMock(ValidatorInterface::class));
             }
         );
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_IMMUTABLE,
+            function () use ($antibot) {
+                $antibot->setParameterScope('too', 'late');
+            }
+        );
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_IMMUTABLE,
+            function () use ($antibot) {
+                $antibot->setDataSources(Antibot::SOURCE_POST);
+            }
+        );
+    }
+
+    /**
+     * Test that blocking stays possible after the instance has been initialized
+     *
+     * A validator recognizing a banned subject blocks in the middle of a run, long
+     * after configuration has closed.
+     */
+    public function testBlockingIsExemptFromImmutability(): void
+    {
+        $antibot = new Antibot(md5(rand()));
+        $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
+
+        $antibot->block();
+        $this->assertTrue($antibot->isBlocked());
     }
 
     /**

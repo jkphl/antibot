@@ -82,9 +82,12 @@ class BanValidator extends AbstractParameterValidator
     /**
      * Validation order position
      *
+     * Behind the address blacklist (10), ahead of the parameter blacklist (20): A ban is
+     * a blacklist entry with an expiry date and belongs among its kind.
+     *
      * @var int
      */
-    const POSITION = 10;
+    const POSITION = 15;
     /**
      * Ban by client address
      *

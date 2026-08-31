@@ -272,6 +272,10 @@ class Antibot implements LoggerAwareInterface
      * A blocked instance hands out an armor that cannot validate, so the next
      * submission of this form is refused no matter what it carries. This is the hook
      * for ban management: the integrator decides who is blocked, Antibot enforces it.
+     *
+     * Deliberately exempt from the immutability check: A validator that recognizes a
+     * banned subject blocks the instance in the middle of a validation run, which is
+     * long after configuration has closed.
      */
     public function block(): void
     {
@@ -462,9 +466,12 @@ class Antibot implements LoggerAwareInterface
      * Set the parameter scope
      *
      * @param string[] ...$scope Parameter scope
+     *
+     * @throws RuntimeException If the Antibot instance is immutable
      */
     public function setParameterScope(...$scope): void
     {
+        $this->checkImmutable();
         $this->scope->add(...$scope);
     }
 

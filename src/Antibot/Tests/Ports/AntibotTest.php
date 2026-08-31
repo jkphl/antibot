@@ -82,6 +82,23 @@ class AntibotTest extends AbstractTestBase
     }
 
     /**
+     * Test that the prefix cannot be changed once the instance has been initialized
+     */
+    public function testPrefixIsImmutableAfterInitialization(): void
+    {
+        $antibot = $this->createAntibot();
+        $antibot->validate($this->createGetRequest());
+
+        $this->assertThrows(
+            \Jkphl\Antibot\Domain\Exceptions\RuntimeException::class,
+            \Jkphl\Antibot\Domain\Exceptions\RuntimeException::ANTIBOT_IMMUTABLE,
+            function () use ($antibot) {
+                $antibot->setPrefix('too-late');
+            }
+        );
+    }
+
+    /**
      * Test the validation with some basic validators
      */
     public function testValidation(): void
