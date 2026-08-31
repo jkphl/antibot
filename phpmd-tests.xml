@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<ruleset name="PHPMD rule set for the Antibot test suite" xmlns="http://pmd.sf.net/ruleset/1.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sf.net/ruleset/1.0.0 http://pmd.sf.net/ruleset_xml_schema.xsd"
+         xsi:noNamespaceSchemaLocation="http://pmd.sf.net/ruleset_xml_schema.xsd">
+    <description>Mess detector rules for the Antibot test suite</description>
+
+    <rule ref="rulesets/cleancode.xml">
+        <!-- Stateless helpers (HMAC, text measurement) are called statically by design -->
+        <exclude name="StaticAccess"/>
+    </rule>
+    <rule ref="rulesets/controversial.xml"/>
+    <rule ref="rulesets/naming.xml"/>
+    <rule ref="rulesets/unusedcode.xml"/>
+
+    <!--
+        Design Rules
+        ============
+        NumberOfChildren: One test base class serves the whole suite. Splitting it to
+        keep the count down would spread the same helpers over several bases and make
+        the tests harder to read, not easier.
+    -->
+    <rule ref="rulesets/design.xml">
+        <exclude name="NumberOfChildren"/>
+    </rule>
+    <rule ref="rulesets/design.xml/NumberOfChildren">
+        <properties>
+            <property name="minimum" value="40"/>
+        </properties>
+    </rule>
+
+    <!--
+        Code Size Rules
+        ===============
+        Every test is a public method, so the method count measures how thoroughly a
+        class is covered — the opposite of what the rule assumes.
+    -->
+    <rule ref="rulesets/codesize.xml">
+        <exclude name="TooManyPublicMethods"/>
+        <exclude name="TooManyMethods"/>
+    </rule>
+    <rule ref="rulesets/codesize.xml/TooManyPublicMethods">
+        <properties>
+            <property name="maxmethods" value="30"/>
+        </properties>
+    </rule>
+    <rule ref="rulesets/codesize.xml/TooManyMethods">
+        <properties>
+            <property name="maxmethods" value="35"/>
+        </properties>
+    </rule>
+</ruleset>

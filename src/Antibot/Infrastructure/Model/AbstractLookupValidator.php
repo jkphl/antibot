@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -36,7 +36,6 @@
 
 namespace Jkphl\Antibot\Infrastructure\Model;
 
-use Jkphl\Antibot\Infrastructure\Exceptions\RuntimeException;
 use Jkphl\Antibot\Ports\Contract\LookupStrategyInterface;
 
 /**
@@ -45,8 +44,10 @@ use Jkphl\Antibot\Ports\Contract\LookupStrategyInterface;
  * @package    Jkphl\Antibot
  * @subpackage Jkphl\Antibot\Infrastructure\Model
  */
-abstract class AbstractLookupValidator extends AbstractValidator implements \Serializable
+abstract class AbstractLookupValidator extends AbstractValidator
 {
+    use OpaqueDependencySerialization;
+
     /**
      * Lookup strategy
      *
@@ -65,30 +66,12 @@ abstract class AbstractLookupValidator extends AbstractValidator implements \Ser
     }
 
     /**
-     * Serialize this lookup validator
+     * Return the names of the properties to be represented by their class name
      *
-     * @return string
+     * @return string[] Property names
      */
-    public function serialize(): string
+    protected function getOpaqueProperties(): array
     {
-        $data             = get_object_vars($this);
-        $data['strategy'] = get_class($this->strategy);
-
-        return serialize($data);
-    }
-
-    /**
-     * Deserialization
-     *
-     * @param string $serialized Deserialized lookup validator
-     *
-     * @throws RuntimeException If the lookup validator should be deserialized
-     */
-    public function unserialize($serialized)
-    {
-        throw new RuntimeException(
-            RuntimeException::UNSUPPORTED_LOOKUP_VALIDATOR_DESERIALIZATION_STR,
-            RuntimeException::UNSUPPORTED_LOOKUP_VALIDATOR_DESERIALIZATION
-        );
+        return ['strategy'];
     }
 }

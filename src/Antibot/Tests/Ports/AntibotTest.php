@@ -1,20 +1,20 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
  * @subpackage Jkphl\Antibot\Tests\Ports
  * @author     Joschi Kuphal <joschi@kuphal.net> / @jkphl
- * @copyright  Copyright © 2020 Joschi Kuphal <joschi@kuphal.net> / @jkphl
+ * @copyright  Copyright © 2026 Joschi Kuphal <joschi@kuphal.net> / @jkphl
  * @license    http://opensource.org/licenses/MIT The MIT License (MIT)
  */
 
 /***********************************************************************************
  *  The MIT License (MIT)
  *
- *  Copyright © 2020 Joschi Kuphal <joschi@kuphal.net>
+ *  Copyright © 2026 Joschi Kuphal <joschi@kuphal.net>
  *
  *  Permission is hereby granted, free of charge, to any person obtaining a copy of
  *  this software and associated documentation files (the "Software"), to deal in
@@ -36,10 +36,11 @@
 
 namespace Jkphl\Antibot\Tests\Ports;
 
-use Exception;
 use Jkphl\Antibot\Ports\Antibot;
 use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Ports\LookupStrategy\ArrayLookupStrategy;
+use Jkphl\Antibot\Ports\Validators\HmacValidator;
+use Jkphl\Antibot\Ports\Validators\HoneypotValidator;
 use Jkphl\Antibot\Ports\Validators\IpWhitelistValidator;
 use Jkphl\Antibot\Tests\AbstractTestBase;
 
@@ -53,45 +54,143 @@ class AntibotTest extends AbstractTestBase
 {
     /**
      * Test the prefix
-     *
-     * @return void
-     * @throws Exception
      */
     public function testPrefix(): void
     {
-        $this->expectExceptionCode(1544118177);
-        $this->expectException(InvalidArgumentException::class);
-
         $antibot = $this->createAntibot();
         $this->assertInstanceOf(Antibot::class, $antibot);
-        $this->assertEquals(Antibot::DEFAULT_PREFIX, $antibot->getPrefix());
+        $this->assertSame(Antibot::DEFAULT_PREFIX, $antibot->getPrefix());
 
         $randomPrefix = md5(microtime(true));
         $antibot->setPrefix($randomPrefix);
-        $this->assertEquals($antibot->getPrefix(), $randomPrefix);
+        $this->assertSame($randomPrefix, $antibot->getPrefix());
+    }
 
-        $antibot->setPrefix('');
+    /**
+     * Test that an empty prefix is refused
+     */
+    public function testEmptyPrefix(): void
+    {
+        $antibot = $this->createAntibot();
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_PREFIX,
+            function () use ($antibot) {
+                $antibot->setPrefix('   ');
+            }
+        );
     }
 
     /**
      * Test the validation with some basic validators
-     *
-     * @return void
-     * @throws Exception
      */
     public function testValidation(): void
     {
         $antibot = $this->createAntibot();
-        $this->assertInstanceOf(Antibot::class, $antibot);
+        $antibot->addValidator(new IpWhitelistValidator(new ArrayLookupStrategy(['1.2.3.4'])));
 
-        // Add a whitelist validator
-        $arrayWhitelist       = new ArrayLookupStrategy(['1.2.3.4']);
-        $ipWhitelistValidator = new IpWhitelistValidator($arrayWhitelist);
-        $antibot->addValidator($ipWhitelistValidator);
+        $result = $antibot->validate($this->createGetRequest());
+        $this->assertTrue($result->isValid());
+        $this->assertTrue($result->isWhitelisted());
+    }
 
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validate($request);
-        $this->assertTrue($validationResult->isValid());
-        $this->assertTrue($validationResult->isWhitelisted());
+    /**
+     * Test that the armor renders as HTML input elements
+     */
+    public function testArmorHtml(): void
+    {
+        $antibot = $this->createAntibot();
+        $antibot->addValidator(new HoneypotValidator(['email' => 'email']));
+
+        $html = $antibot->armor($this->createGetRequest());
+        $this->assertStringStartsWith('<input', $html);
+        $this->assertStringContainsString('type="email"', $html);
+        $this->assertStringContainsString($antibot->getParameterPrefix() . '[email]', $html);
+    }
+
+    /**
+     * Test that the parameter prefix depends on the session
+     */
+    public function testParameterPrefixDependsOnSession(): void
+    {
+        $this->assertNotSame(
+            $this->armoredPrefix('session-one', 'contact', ''),
+            $this->armoredPrefix('session-two', 'contact', '')
+        );
+    }
+
+    /**
+     * Test that the parameter prefix depends on the form
+     */
+    public function testParameterPrefixDependsOnForm(): void
+    {
+        $this->assertNotSame(
+            $this->armoredPrefix('session-one', 'contact', ''),
+            $this->armoredPrefix('session-one', 'newsletter', '')
+        );
+    }
+
+    /**
+     * Test that the parameter prefix depends on the installation secret
+     */
+    public function testParameterPrefixDependsOnSecret(): void
+    {
+        $this->assertNotSame(
+            $this->armoredPrefix('session-one', 'contact', ''),
+            $this->armoredPrefix('session-one', 'contact', 'installation-secret')
+        );
+    }
+
+    /**
+     * Test that the parameter prefix depends on the validator configuration
+     */
+    public function testParameterPrefixDependsOnConfiguration(): void
+    {
+        $first = $this->createAntibot('shared-session', null, 'contact');
+        $first->addValidator(new HoneypotValidator(['email' => 'email']));
+        $first->armorInputs($this->createGetRequest());
+
+        $second = $this->createAntibot('shared-session', null, 'contact');
+        $second->addValidator(new HoneypotValidator(['phone' => 'tel']));
+        $second->armorInputs($this->createGetRequest());
+
+        $this->assertNotSame($first->getParameterPrefix(), $second->getParameterPrefix());
+    }
+
+    /**
+     * Test that a blocked instance hands out an armor that cannot validate
+     */
+    public function testBlockedInstance(): void
+    {
+        $antibot = $this->createAntibot('blocked-session');
+        $antibot->addValidator(new HmacValidator());
+        $antibot->block();
+        $this->assertTrue($antibot->isBlocked());
+
+        $post   = $this->armorParams($antibot);
+        $result = $antibot->validate($this->createGetRequest($post));
+        $this->assertSingleError(
+            \Jkphl\Antibot\Infrastructure\Exceptions\HmacValidationException::BLOCKED,
+            $result
+        );
+    }
+
+    /**
+     * Arm an instance and return the resulting parameter prefix
+     *
+     * @param string $session Session
+     * @param string $prefix  Form prefix
+     * @param string $secret  Installation secret
+     *
+     * @return string Parameter prefix
+     */
+    protected function armoredPrefix(string $session, string $prefix, string $secret): string
+    {
+        $antibot = $this->createAntibot($session, null, $prefix);
+        $antibot->setSecret($secret);
+        $antibot->addValidator(new HmacValidator());
+        $antibot->armorInputs($this->createGetRequest());
+
+        return $antibot->getParameterPrefix();
     }
 }

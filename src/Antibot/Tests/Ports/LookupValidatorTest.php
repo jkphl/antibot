@@ -1,20 +1,20 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
  * @subpackage Jkphl\Antibot\Tests\Ports
  * @author     Joschi Kuphal <joschi@kuphal.net> / @jkphl
- * @copyright  Copyright © 2020 Joschi Kuphal <joschi@kuphal.net> / @jkphl
+ * @copyright  Copyright © 2026 Joschi Kuphal <joschi@kuphal.net> / @jkphl
  * @license    http://opensource.org/licenses/MIT The MIT License (MIT)
  */
 
 /***********************************************************************************
  *  The MIT License (MIT)
  *
- *  Copyright © 2020 Joschi Kuphal <joschi@kuphal.net>
+ *  Copyright © 2026 Joschi Kuphal <joschi@kuphal.net>
  *
  *  Permission is hereby granted, free of charge, to any person obtaining a copy of
  *  this software and associated documentation files (the "Software"), to deal in
@@ -38,6 +38,7 @@ namespace Jkphl\Antibot\Tests\Ports;
 
 use Jkphl\Antibot\Domain\Exceptions\BlacklistValidationException;
 use Jkphl\Antibot\Domain\Exceptions\WhitelistValidationException;
+use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Ports\LookupStrategy\ArrayLookupStrategy;
 use Jkphl\Antibot\Ports\Validators\IpBlacklistValidator;
 use Jkphl\Antibot\Ports\Validators\IpWhitelistValidator;
@@ -53,81 +54,161 @@ use Jkphl\Antibot\Tests\AbstractTestBase;
 class LookupValidatorTest extends AbstractTestBase
 {
     /**
-     * Test the IP whitelist validator
+     * Test that an address outside the whitelist passes through
      */
-    public function testIpWhitelist(): void
+    public function testIpNotWhitelisted(): void
     {
-        $this->expectException(WhitelistValidationException::class);
-        $request               = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $arrayWhitelist1       = new ArrayLookupStrategy(['4.3.2.1']);
-        $ipWhitelistValidator1 = new IpWhitelistValidator($arrayWhitelist1);
-        $this->assertTrue($ipWhitelistValidator1->validate($request, $this->createAntibot()));
-
-        $arrayWhitelist2       = new ArrayLookupStrategy(['1.2.3.4']);
-        $ipWhitelistValidator2 = new IpWhitelistValidator($arrayWhitelist2);
-        $ipWhitelistValidator2->validate($request, $this->createAntibot());
+        $validator = new IpWhitelistValidator(new ArrayLookupStrategy(['4.3.2.1']));
+        $this->assertTrue($validator->validate($this->createGetRequest(), $this->createAntibot()));
     }
 
     /**
-     * Test the IP blacklist validator
+     * Test that a whitelisted address is recognized
      */
-    public function testIpBlacklist(): void
+    public function testIpWhitelisted(): void
     {
-        $this->expectException(BlacklistValidationException::class);
-        $request               = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $arrayBlacklist1       = new ArrayLookupStrategy(['4.3.2.1']);
-        $ipBlacklistValidator1 = new IpBlacklistValidator($arrayBlacklist1);
-        $this->assertTrue($ipBlacklistValidator1->validate($request, $this->createAntibot()));
-
-        $arrayBlacklist2       = new ArrayLookupStrategy(['1.2.3.4']);
-        $ipBlacklistValidator2 = new IpBlacklistValidator($arrayBlacklist2);
-        $ipBlacklistValidator2->validate($request, $this->createAntibot());
-    }
-
-    /**
-     * Test the parameter blacklist validator with a GET parameter
-     */
-    public function testGetParamBlacklist(): void
-    {
-        $this->expectException(BlacklistValidationException::class);
-        $request                  = $this->createRequest(
-            ['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4'],
-            ['name' => 'John Doe', 'email' => 'test@example.com']
+        $validator = new IpWhitelistValidator(new ArrayLookupStrategy(['1.2.3.4']));
+        $this->assertThrows(
+            WhitelistValidationException::class,
+            null,
+            function () use ($validator) {
+                $validator->validate($this->createGetRequest(), $this->createAntibot());
+            }
         );
-        $arrayBlacklist1          = new ArrayLookupStrategy(['john@doe.com']);
-        $paramBlacklistValidator1 = new ParameterBlacklistValidator($arrayBlacklist1, 'email');
-        $this->assertTrue($paramBlacklistValidator1->validate($request, $this->createAntibot()));
-
-        $arrayBlacklist2          = new ArrayLookupStrategy(['test@example.com']);
-        $paramBlacklistValidator2 = new ParameterBlacklistValidator($arrayBlacklist2, 'email');
-        $paramBlacklistValidator2->validate($request, $this->createAntibot());
     }
 
     /**
-     * Test the parameter blacklist validator with a POST parameter
+     * Test that an address outside the blacklist passes through
      */
-    public function testPostParamBlacklist(): void
+    public function testIpNotBlacklisted(): void
     {
-        $this->expectException(BlacklistValidationException::class);
-        $request                  = $this->createRequest(
-            ['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4'],
-            [],
-            ['name' => 'John Doe', 'email' => 'test@example.com']
+        $validator = new IpBlacklistValidator(new ArrayLookupStrategy(['4.3.2.1']));
+        $this->assertTrue($validator->validate($this->createGetRequest(), $this->createAntibot()));
+    }
+
+    /**
+     * Test that a blacklisted address is recognized
+     */
+    public function testIpBlacklisted(): void
+    {
+        $validator = new IpBlacklistValidator(new ArrayLookupStrategy(['1.2.3.4']));
+        $this->assertThrows(
+            BlacklistValidationException::class,
+            null,
+            function () use ($validator) {
+                $validator->validate($this->createGetRequest(), $this->createAntibot());
+            }
         );
-        $arrayBlacklist1          = new ArrayLookupStrategy(['john@doe.com']);
-        $paramBlacklistValidator1 = new ParameterBlacklistValidator(
-            $arrayBlacklist1,
+    }
+
+    /**
+     * Test that an IPv6 address is matched
+     */
+    public function testIpv6Blacklisted(): void
+    {
+        $request   = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '2001:db8::1']);
+        $validator = new IpBlacklistValidator(new ArrayLookupStrategy(['2001:db8::1']));
+        $this->assertThrows(
+            BlacklistValidationException::class,
+            null,
+            function () use ($validator, $request) {
+                $validator->validate($request, $this->createAntibot());
+            }
+        );
+    }
+
+    /**
+     * Test that an unknown client address is refused rather than ignored
+     */
+    public function testUnknownIp(): void
+    {
+        $request   = $this->createRequest(['REQUEST_METHOD' => 'GET']);
+        $validator = new IpBlacklistValidator(new ArrayLookupStrategy(['1.2.3.4']));
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::IP_ADDRESS_UNKNOWN,
+            function () use ($validator, $request) {
+                $validator->validate($request, $this->createAntibot());
+            }
+        );
+    }
+
+    /**
+     * Test the parameter blacklist against a query parameter
+     */
+    public function testGetParamBlacklisted(): void
+    {
+        $request   = $this->createRequest(self::SERVER, ['email' => 'test@example.com']);
+        $validator = new ParameterBlacklistValidator(
+            new ArrayLookupStrategy(['test@example.com']),
+            'email'
+        );
+        $this->assertThrows(
+            BlacklistValidationException::class,
+            null,
+            function () use ($validator, $request) {
+                $validator->validate($request, $this->createAntibot());
+            }
+        );
+    }
+
+    /**
+     * Test the parameter blacklist against a body parameter
+     */
+    public function testPostParamBlacklisted(): void
+    {
+        $request   = $this->createPostRequest(['email' => 'test@example.com']);
+        $validator = new ParameterBlacklistValidator(
+            new ArrayLookupStrategy(['test@example.com']),
             'email',
             ParameterBlacklistValidator::POST
         );
-        $this->assertTrue($paramBlacklistValidator1->validate($request, $this->createAntibot()));
-
-        $arrayBlacklist2          = new ArrayLookupStrategy(['test@example.com']);
-        $paramBlacklistValidator2 = new ParameterBlacklistValidator(
-            $arrayBlacklist2,
-            'email',
-            ParameterBlacklistValidator::POST
+        $this->assertThrows(
+            BlacklistValidationException::class,
+            null,
+            function () use ($validator, $request) {
+                $validator->validate($request, $this->createAntibot());
+            }
         );
-        $paramBlacklistValidator2->validate($request, $this->createAntibot());
+    }
+
+    /**
+     * Test that an unlisted parameter value passes through
+     */
+    public function testParamNotBlacklisted(): void
+    {
+        $request   = $this->createRequest(self::SERVER, ['email' => 'test@example.com']);
+        $validator = new ParameterBlacklistValidator(new ArrayLookupStrategy(['john@doe.com']), 'email');
+        $this->assertTrue($validator->validate($request, $this->createAntibot()));
+    }
+
+    /**
+     * Test that an empty parameter name is refused
+     */
+    public function testEmptyParameterName(): void
+    {
+        $validator = new ParameterBlacklistValidator(new ArrayLookupStrategy([]), '');
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_PARAMETER_NAME,
+            function () use ($validator) {
+                $validator->validate($this->createGetRequest(), $this->createAntibot());
+            }
+        );
+    }
+
+    /**
+     * Test that an invalid parameter source is refused
+     */
+    public function testInvalidParameterSource(): void
+    {
+        $validator = new ParameterBlacklistValidator(new ArrayLookupStrategy([]), 'email', 'COOKIE');
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_PARAMETER_TYPE,
+            function () use ($validator) {
+                $validator->validate($this->createGetRequest(), $this->createAntibot());
+            }
+        );
     }
 }

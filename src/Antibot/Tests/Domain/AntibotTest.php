@@ -1,20 +1,20 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
  * @subpackage Jkphl\Antibot\Tests\Domain
  * @author     Joschi Kuphal <joschi@kuphal.net> / @jkphl
- * @copyright  Copyright © 2020 Joschi Kuphal <joschi@kuphal.net> / @jkphl
+ * @copyright  Copyright © 2026 Joschi Kuphal <joschi@kuphal.net> / @jkphl
  * @license    http://opensource.org/licenses/MIT The MIT License (MIT)
  */
 
 /***********************************************************************************
  *  The MIT License (MIT)
  *
- *  Copyright © 2020 Joschi Kuphal <joschi@kuphal.net>
+ *  Copyright © 2026 Joschi Kuphal <joschi@kuphal.net>
  *
  *  Permission is hereby granted, free of charge, to any person obtaining a copy of
  *  this software and associated documentation files (the "Software"), to deal in
@@ -37,7 +37,6 @@
 namespace Jkphl\Antibot\Tests\Domain;
 
 use Jkphl\Antibot\Domain\Antibot;
-use Jkphl\Antibot\Domain\Contract\ValidationResultInterface;
 use Jkphl\Antibot\Domain\Contract\ValidatorInterface;
 use Jkphl\Antibot\Domain\Exceptions\BlacklistValidationException;
 use Jkphl\Antibot\Domain\Exceptions\ErrorException;
@@ -47,6 +46,7 @@ use Jkphl\Antibot\Domain\Exceptions\SkippedValidationException;
 use Jkphl\Antibot\Domain\Exceptions\WhitelistValidationException;
 use Jkphl\Antibot\Ports\ValidationResult;
 use Jkphl\Antibot\Tests\AbstractTestBase;
+use Jkphl\Antibot\Tests\Model\TestClock;
 use Psr\Log\NullLogger;
 
 /**
@@ -58,57 +58,147 @@ use Psr\Log\NullLogger;
 class AntibotTest extends AbstractTestBase
 {
     /**
-     * General test
+     * Test the basic accessors
      */
-    public function testAntibot(): void
+    public function testAccessors(): void
     {
-        $this->expectExceptionCode(1544191654);
-        $this->expectException(RuntimeException::class);
         $session = md5(rand());
         $antibot = new Antibot($session, 'customPrefix');
         $this->assertInstanceOf(Antibot::class, $antibot);
-        $this->assertEquals($antibot->getUnique(), $session);
-        $this->assertEquals($antibot->getPrefix(), 'customPrefix');
+        $this->assertSame($session, $antibot->getUnique());
+        $this->assertSame('customPrefix', $antibot->getPrefix());
+        $this->assertFalse($antibot->isBlocked());
 
         $logger = new NullLogger();
         $antibot->setLogger($logger);
-        $this->assertInstanceOf(NullLogger::class, $antibot->getLogger());
-
-        $antibot->getParameterPrefix();
+        $this->assertSame($logger, $antibot->getLogger());
     }
 
     /**
-     * Test uninitialized data
+     * Test that the parameter prefix is unavailable before initialization
      */
-    public function testUnitializedData(): void
+    public function testUninitializedParameterPrefix(): void
     {
-        $this->expectExceptionCode(1544191654);
-        $this->expectException(RuntimeException::class);
         $antibot = new Antibot(md5(rand()));
-
-        $antibot->getData();
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_INITIALIZE,
+            function () use ($antibot) {
+                $antibot->getParameterPrefix();
+            }
+        );
     }
 
     /**
-     * Parameter scope test
+     * Test that the submitted data is unavailable before initialization
+     */
+    public function testUninitializedData(): void
+    {
+        $antibot = new Antibot(md5(rand()));
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_INITIALIZE,
+            function () use ($antibot) {
+                $antibot->getData();
+            }
+        );
+    }
+
+    /**
+     * Test the parameter scope
      */
     public function testParameterScope(): void
     {
-        $this->expectExceptionCode(1546963356);
-        $this->expectException(InvalidArgumentException::class);
         $antibot = new Antibot(md5(rand()));
-        $this->assertInstanceOf(Antibot::class, $antibot);
-        $antibot->validateRequest(
-            $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']),
-            $this->createMock(ValidationResultInterface::class)
-        );
-
         $antibot->setParameterScope('one', 'two');
-        $scopedParameters = $antibot->getScopedParameters(['three' => 4]);
-        $this->assertTrue(isset($scopedParameters['one']['two'][$antibot->getParameterPrefix()]['three']));
-        $this->assertEquals(4, $scopedParameters['one']['two'][$antibot->getParameterPrefix()]['three']);
+        $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
 
-        $antibot->setParameterScope(false);
+        $scopedParameters = $antibot->getScopedParameters(['three' => 4]);
+        $prefix           = $antibot->getParameterPrefix();
+        $this->assertArrayHasKey('one', $scopedParameters);
+        $this->assertArrayHasKey('two', $scopedParameters['one']);
+        $this->assertSame(4, $scopedParameters['one']['two'][$prefix]['three']);
+    }
+
+    /**
+     * Test that an invalid scope node is refused
+     */
+    public function testInvalidParameterScope(): void
+    {
+        $antibot = new Antibot(md5(rand()));
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_SCOPE_NODE,
+            function () use ($antibot) {
+                $antibot->setParameterScope(false);
+            }
+        );
+    }
+
+    /**
+     * Test that the instance turns immutable once it has been initialized
+     */
+    public function testImmutability(): void
+    {
+        $antibot = new Antibot(md5(rand()));
+        $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
+
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_IMMUTABLE,
+            function () use ($antibot) {
+                $antibot->setSecret('too late');
+            }
+        );
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_IMMUTABLE,
+            function () use ($antibot) {
+                $antibot->setClock(new TestClock());
+            }
+        );
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::ANTIBOT_IMMUTABLE,
+            function () use ($antibot) {
+                $antibot->addValidator($this->createMock(ValidatorInterface::class));
+            }
+        );
+    }
+
+    /**
+     * Test that at least one data source must remain enabled
+     */
+    public function testDataSourcesMustNotBeEmpty(): void
+    {
+        $antibot = new Antibot(md5(rand()));
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::NO_DATA_SOURCE,
+            function () use ($antibot) {
+                $antibot->setDataSources(0);
+            }
+        );
+    }
+
+    /**
+     * Test that restricting the data sources keeps query parameters out
+     */
+    public function testDataSourceRestriction(): void
+    {
+        $session = md5(rand());
+        $antibot = new Antibot($session);
+        $antibot->setDataSources(Antibot::SOURCE_POST);
+        $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
+        $prefix = $antibot->getParameterPrefix();
+
+        // The very same payload, once as a query parameter and once as a body parameter
+        $payload = [$prefix => ['hmac' => 'irrelevant']];
+        $antibot->validateRequest($this->createRequest(self::SERVER, $payload), new ValidationResult());
+        $this->assertNull($antibot->getData());
+
+        $antibot->validateRequest($this->createRequest(self::SERVER, [], $payload), new ValidationResult());
+        $this->assertSame(['hmac' => 'irrelevant'], $antibot->getData());
     }
 
     /**
@@ -116,17 +206,11 @@ class AntibotTest extends AbstractTestBase
      */
     public function testSkipValidator(): void
     {
-        $antibot   = new Antibot(md5(rand()));
-        $validator = $this->createMock(ValidatorInterface::class);
-        $validator->method('validate')->will($this->throwException(new SkippedValidationException('skipped')));
-        $antibot->addValidator($validator);
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validateRequest($request, new ValidationResult());
-        $this->assertInstanceOf(ValidationResult::class, $validationResult);
-        $this->assertFalse($validationResult->isValid());
-        $this->assertFalse($validationResult->isFailed());
-        $this->assertTrue($validationResult->isSkipped());
-        $this->assertTrue($validationResult->hasSkips());
+        $result = $this->runWithThrowingValidator(new SkippedValidationException('skipped'));
+        $this->assertFalse($result->isValid());
+        $this->assertFalse($result->isFailed());
+        $this->assertTrue($result->isSkipped());
+        $this->assertTrue($result->hasSkips());
     }
 
     /**
@@ -134,17 +218,11 @@ class AntibotTest extends AbstractTestBase
      */
     public function testBlacklistValidator(): void
     {
-        $antibot   = new Antibot(md5(rand()));
-        $validator = $this->createMock(ValidatorInterface::class);
-        $validator->method('validate')->will($this->throwException(new BlacklistValidationException('blacklist')));
-        $antibot->addValidator($validator);
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validateRequest($request, new ValidationResult());
-        $this->assertInstanceOf(ValidationResult::class, $validationResult);
-        $this->assertFalse($validationResult->isValid());
-        $this->assertTrue($validationResult->isFailed());
-        $this->assertTrue($validationResult->isBlacklisted());
-        $this->assertEquals(['blacklist'], $validationResult->getBlacklists());
+        $result = $this->runWithThrowingValidator(new BlacklistValidationException('blacklist'));
+        $this->assertFalse($result->isValid());
+        $this->assertTrue($result->isFailed());
+        $this->assertTrue($result->isBlacklisted());
+        $this->assertSame(['blacklist'], $result->getBlacklists());
     }
 
     /**
@@ -152,17 +230,11 @@ class AntibotTest extends AbstractTestBase
      */
     public function testWhitelistValidator(): void
     {
-        $antibot   = new Antibot(md5(rand()));
-        $validator = $this->createMock(ValidatorInterface::class);
-        $validator->method('validate')->will($this->throwException(new WhitelistValidationException('whitelist')));
-        $antibot->addValidator($validator);
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validateRequest($request, new ValidationResult());
-        $this->assertInstanceOf(ValidationResult::class, $validationResult);
-        $this->assertTrue($validationResult->isValid());
-        $this->assertFalse($validationResult->isFailed());
-        $this->assertTrue($validationResult->isWhitelisted());
-        $this->assertEquals(['whitelist'], $validationResult->getWhitelists());
+        $result = $this->runWithThrowingValidator(new WhitelistValidationException('whitelist'));
+        $this->assertTrue($result->isValid());
+        $this->assertFalse($result->isFailed());
+        $this->assertTrue($result->isWhitelisted());
+        $this->assertSame(['whitelist'], $result->getWhitelists());
     }
 
     /**
@@ -170,22 +242,11 @@ class AntibotTest extends AbstractTestBase
      */
     public function testErroringValidator(): void
     {
-        $error     = time();
-        $antibot   = new Antibot(md5(rand()));
-        $validator = $this->createMock(ValidatorInterface::class);
-        $validator->method('validate')->will($this->throwException(new ErrorException('error', $error)));
-        $antibot->addValidator($validator);
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validateRequest($request, new ValidationResult());
-        $this->assertInstanceOf(ValidationResult::class, $validationResult);
-        $this->assertFalse($validationResult->isValid());
-        $this->assertTrue($validationResult->isFailed());
-        $this->assertTrue($validationResult->hasErrors());
-        $errors = $validationResult->getErrors();
-        $this->assertTrue(is_array($errors));
-        $this->assertEquals(1, count($errors));
-        $this->assertInstanceOf(ErrorException::class, $errors[0]);
-        $this->assertEquals($error, $errors[0]->getCode());
+        $code   = 1544292604;
+        $result = $this->runWithThrowingValidator(new ErrorException('error', $code));
+        $this->assertFalse($result->isValid());
+        $this->assertTrue($result->hasErrors());
+        $this->assertSingleError($code, $result);
     }
 
     /**
@@ -193,17 +254,15 @@ class AntibotTest extends AbstractTestBase
      */
     public function testFailingValidator(): void
     {
-        $error     = time();
         $antibot   = new Antibot(md5(rand()));
         $validator = $this->createMock(ValidatorInterface::class);
         $validator->method('validate')->willReturn(false);
         $antibot->addValidator($validator);
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validateRequest($request, new ValidationResult());
-        $this->assertInstanceOf(ValidationResult::class, $validationResult);
-        $this->assertFalse($validationResult->isValid());
-        $this->assertTrue($validationResult->isFailed());
-        $this->assertFalse($validationResult->hasErrors());
+
+        $result = $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
+        $this->assertFalse($result->isValid());
+        $this->assertTrue($result->isFailed());
+        $this->assertFalse($result->hasErrors());
     }
 
     /**
@@ -211,16 +270,31 @@ class AntibotTest extends AbstractTestBase
      */
     public function testSucceedingValidator(): void
     {
-        $error     = time();
         $antibot   = new Antibot(md5(rand()));
         $validator = $this->createMock(ValidatorInterface::class);
         $validator->method('validate')->willReturn(true);
         $antibot->addValidator($validator);
-        $request          = $this->createRequest(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '1.2.3.4']);
-        $validationResult = $antibot->validateRequest($request, new ValidationResult());
-        $this->assertInstanceOf(ValidationResult::class, $validationResult);
-        $this->assertTrue($validationResult->isValid());
-        $this->assertFalse($validationResult->isFailed());
-        $this->assertFalse($validationResult->hasErrors());
+
+        $result = $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
+        $this->assertTrue($result->isValid());
+        $this->assertFalse($result->isFailed());
+        $this->assertFalse($result->hasErrors());
+    }
+
+    /**
+     * Run a validation with a single validator that throws
+     *
+     * @param \Throwable $exception Exception to be thrown by the validator
+     *
+     * @return ValidationResult Validation result
+     */
+    protected function runWithThrowingValidator(\Throwable $exception): ValidationResult
+    {
+        $antibot   = new Antibot(md5(rand()));
+        $validator = $this->createMock(ValidatorInterface::class);
+        $validator->method('validate')->will($this->throwException($exception));
+        $antibot->addValidator($validator);
+
+        return $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
     }
 }

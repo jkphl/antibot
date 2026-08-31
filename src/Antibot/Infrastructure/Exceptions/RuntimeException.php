@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -56,4 +56,16 @@ class RuntimeException extends \Jkphl\Antibot\Domain\Exceptions\RuntimeException
      * @var int
      */
     const UNSUPPORTED_LOOKUP_VALIDATOR_DESERIALIZATION = 1546966850;
+    /**
+     * Validator deserialization is not supported
+     *
+     * @var string
+     */
+    const UNSUPPORTED_DESERIALIZATION_STR = 'Validator deserialization is not supported';
+    /**
+     * Validator deserialization is not supported
+     *
+     * @var int
+     */
+    const UNSUPPORTED_DESERIALIZATION = 1788177040;
 }

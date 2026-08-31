@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -38,13 +38,12 @@ namespace Jkphl\Antibot\Domain;
 
 use Jkphl\Antibot\Domain\Contract\ValidationResultInterface;
 use Jkphl\Antibot\Domain\Contract\ValidatorInterface;
-use Jkphl\Antibot\Domain\Exceptions\BlacklistValidationException;
-use Jkphl\Antibot\Domain\Exceptions\ErrorException;
+use Jkphl\Antibot\Domain\Model\ValidatorChain;
 use Jkphl\Antibot\Domain\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Domain\Exceptions\RuntimeException;
-use Jkphl\Antibot\Domain\Exceptions\SkippedValidationException;
-use Jkphl\Antibot\Domain\Exceptions\WhitelistValidationException;
-use Jkphl\Antibot\Infrastructure\Model\InputElement;
+use Jkphl\Antibot\Infrastructure\Model\ParameterScope;
+use Jkphl\Antibot\Infrastructure\Model\SystemClock;
+use Jkphl\Antibot\Ports\Contract\ClockInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerAwareInterface;
 use Psr\Log\LoggerInterface;
@@ -71,11 +70,11 @@ class Antibot implements LoggerAwareInterface
      */
     protected $prefix;
     /**
-     * Parameter scope nodes
+     * Parameter scope
      *
-     * @var array
+     * @var ParameterScope
      */
-    protected $scope = [];
+    protected $scope;
     /**
      * Unique signature
      *
@@ -95,11 +94,11 @@ class Antibot implements LoggerAwareInterface
      */
     protected $data = null;
     /**
-     * Validators
+     * Validator chain
      *
-     * @var ValidatorInterface[]
+     * @var ValidatorChain
      */
-    protected $validators = [];
+    protected $validators;
     /**
      * Immutable instance
      *
@@ -113,11 +112,47 @@ class Antibot implements LoggerAwareInterface
      */
     protected $logger = null;
     /**
+     * Installation wide secret
+     *
+     * @var string
+     */
+    protected $secret = '';
+    /**
+     * Clock
+     *
+     * @var ClockInterface
+     */
+    protected $clock;
+    /**
+     * Parameter sources to read the Antibot data from
+     *
+     * @var int
+     */
+    protected $sources = self::SOURCE_GET | self::SOURCE_POST;
+    /**
+     * Blocked instance
+     *
+     * @var bool
+     */
+    protected $blocked = false;
+    /**
      * Default antibot prefix
      *
      * @var string
      */
     const DEFAULT_PREFIX = 'antibot';
+    /**
+     * Read the Antibot data from the query parameters
+     *
+     * @var int
+     */
+    const SOURCE_GET = 1;
+    /**
+     * Read the Antibot data from the parsed request body
+     *
+     * @var int
+     */
+    const SOURCE_POST = 2;
 
     /**
      * Antibot constructor
@@ -130,6 +165,9 @@ class Antibot implements LoggerAwareInterface
         $this->unique = $unique;
         $this->prefix = $prefix;
         $this->logger = new NullLogger();
+        $this->clock  = new SystemClock();
+        $this->scope  = new ParameterScope();
+        $this->validators = new ValidatorChain();
     }
 
     /**
@@ -150,6 +188,104 @@ class Antibot implements LoggerAwareInterface
     public function getPrefix(): string
     {
         return $this->prefix;
+    }
+
+    /**
+     * Return the signing key
+     *
+     * The session-persistent token on its own would tie the whole protection to the
+     * quality of the session ID generator. An installation wide secret, mixed in here,
+     * decouples the two.
+     *
+     * @return string Signing key
+     */
+    public function getSigningKey(): string
+    {
+        return $this->secret . $this->unique;
+    }
+
+    /**
+     * Set an installation wide secret
+     *
+     * @param string $secret Secret
+     *
+     * @throws RuntimeException If the Antibot instance is immutable
+     */
+    public function setSecret(string $secret): void
+    {
+        $this->checkImmutable();
+        $this->secret = $secret;
+    }
+
+    /**
+     * Return the clock
+     *
+     * @return ClockInterface Clock
+     */
+    public function getClock(): ClockInterface
+    {
+        return $this->clock;
+    }
+
+    /**
+     * Set the clock
+     *
+     * @param ClockInterface $clock Clock
+     *
+     * @throws RuntimeException If the Antibot instance is immutable
+     */
+    public function setClock(ClockInterface $clock): void
+    {
+        $this->checkImmutable();
+        $this->clock = $clock;
+    }
+
+    /**
+     * Set the parameter sources to read the Antibot data from
+     *
+     * Defaults to both. Restricting this to SOURCE_POST keeps an attacker from
+     * supplying the armor through the query string.
+     *
+     * @param int $sources Parameter sources (bit mask)
+     *
+     * @throws InvalidArgumentException If no parameter source is left
+     * @throws RuntimeException If the Antibot instance is immutable
+     */
+    public function setDataSources(int $sources): void
+    {
+        $this->checkImmutable();
+
+        // If neither source would be read
+        if (!($sources & (self::SOURCE_GET | self::SOURCE_POST))) {
+            throw new InvalidArgumentException(
+                InvalidArgumentException::NO_DATA_SOURCE_STR,
+                InvalidArgumentException::NO_DATA_SOURCE
+            );
+        }
+
+        $this->sources = $sources;
+    }
+
+    /**
+     * Block this instance
+     *
+     * A blocked instance hands out an armor that cannot validate, so the next
+     * submission of this form is refused no matter what it carries. This is the hook
+     * for ban management: the integrator decides who is blocked, Antibot enforces it.
+     */
+    public function block(): void
+    {
+        $this->blocked = true;
+    }
+
+    /**
+     * Test whether this instance is blocked
+     *
+     * @return bool Instance is blocked
+     */
+    public function isBlocked(): bool
+    {
+        return $this->blocked;
     }
 
     /**
@@ -185,7 +321,7 @@ class Antibot implements LoggerAwareInterface
     public function addValidator(ValidatorInterface $validator): void
     {
         $this->checkImmutable();
-        $this->validators[] = $validator;
+        $this->validators->add($validator);
     }
 
     /**
@@ -194,7 +330,7 @@ class Antibot implements LoggerAwareInterface
      * @param ServerRequestInterface $request   Request
      * @param ValidationResultInterface $result Validation result
      *
-     * @return ValidationResultInterface Validation result
+     * @return   ValidationResultInterface Validation result
      * @internal
      */
     public function validateRequest(
@@ -204,34 +340,7 @@ class Antibot implements LoggerAwareInterface
         $this->logger->info('Start validation');
         $this->initialize($request);
 
-        // Run through all validators (in order)
-        /** @var ValidatorInterface $validator */
-        foreach ($this->validators as $validator) {
-            try {
-                if (!$validator->validate($request, $this)) {
-                    $result->setValid(false);
-                }
-
-                // If the validator skipped validation
-            } catch (SkippedValidationException $e) {
-                $result->addSkip($e->getMessage());
-
-                // If the request failed a blacklist test
-            } catch (BlacklistValidationException $e) {
-                $result->addBlacklist($e->getMessage());
-                $result->setValid(false);
-
-                // If the request passed a whitelist test
-            } catch (WhitelistValidationException $e) {
-                $result->addWhitelist($e->getMessage());
-                break;
-
-                // If an error occured
-            } catch (ErrorException $e) {
-                $result->addError($e);
-                $result->setValid(false);
-            }
-        }
+        $result = $this->validators->run($request, $this, $result);
 
         $this->logger->info('Finished validation');
 
@@ -248,37 +357,8 @@ class Antibot implements LoggerAwareInterface
     public function armorInputs(ServerRequestInterface $request): array
     {
         $this->initialize($request);
-        $armor = [];
 
-        // Run through all validators (in order)
-        /** @var ValidatorInterface $validator */
-        foreach ($this->validators as $validator) {
-            $validatorArmor = $validator->armor($request, $this);
-            if (!empty($validatorArmor)) {
-                $armor = array_merge($armor, $validatorArmor);
-            }
-        }
-
-        return $armor;
-    }
-
-    /**
-     * Compare and sort validators
-     *
-     * @param ValidatorInterface $validator1 Validator 1
-     * @param ValidatorInterface $validator2 Validator 2
-     *
-     * @return int Sorting
-     */
-    protected function sortValidators(ValidatorInterface $validator1, ValidatorInterface $validator2): int
-    {
-        $validatorPos1 = $validator1->getPosition();
-        $validatorPos2 = $validator2->getPosition();
-        if ($validatorPos1 == $validatorPos2) {
-            return 0;
-        }
-
-        return ($validatorPos1 > $validatorPos2) ? 1 : -1;
+        return $this->validators->armor($request, $this);
     }
 
     /**
@@ -290,9 +370,9 @@ class Antibot implements LoggerAwareInterface
     {
         if (!$this->immutable) {
             $this->immutable = true;
-            usort($this->validators, [$this, 'sortValidators']);
+            $this->validators->sort();
             $this->signature       = $this->calculateSignature();
-            $this->parameterPrefix = $this->prefix.'_'.$this->signature;
+            $this->parameterPrefix = $this->prefix . '_' . $this->signature;
         }
         $this->extractData($request);
     }
@@ -304,9 +384,9 @@ class Antibot implements LoggerAwareInterface
      */
     protected function calculateSignature(): string
     {
-        $params = [$this->prefix, $this->validators];
+        $params = [$this->prefix, $this->validators->getValidators()];
 
-        return sha1($this->unique.serialize($params));
+        return sha1($this->getSigningKey() . serialize($params));
     }
 
     /**
@@ -316,30 +396,13 @@ class Antibot implements LoggerAwareInterface
      */
     protected function extractData(ServerRequestInterface $request): void
     {
-        $get        = $this->extractScopedData($request->getQueryParams() ?? []);
-        $post       = $this->extractScopedData($request->getParsedBody() ?? []);
+        $prefix = $this->getParameterPrefix();
+        $get    = ($this->sources & self::SOURCE_GET)
+            ? $this->scope->extract($request->getQueryParams() ?? [], $prefix) : null;
+        $post   = ($this->sources & self::SOURCE_POST)
+            ? $this->scope->extract((array)$request->getParsedBody(), $prefix) : null;
+
         $this->data = (($get !== null) || ($post !== null)) ? array_merge((array)$get, (array)$post) : null;
-    }
-
-    /**
-     * Extract scoped data
-     *
-     * @param array $data Source data
-     *
-     * @return array|null Scoped data
-     */
-    protected function extractScopedData(array $data): ?array
-    {
-        // Run through all scope nodes
-        foreach (array_merge($this->scope, [$this->getParameterPrefix()]) as $node) {
-            if (!isset($data[$node])) {
-                return null;
-            }
-
-            $data = $data[$node];
-        }
-
-        return $data;
     }
 
     /**
@@ -402,17 +465,7 @@ class Antibot implements LoggerAwareInterface
      */
     public function setParameterScope(...$scope): void
     {
-        // Run through all scope nodes
-        foreach ($scope as $node) {
-            if (!is_string($node) || empty($node)) {
-                throw new InvalidArgumentException(
-                    sprintf(InvalidArgumentException::INVALID_SCOPE_NODE_STR, $node),
-                    InvalidArgumentException::INVALID_SCOPE_NODE
-                );
-            }
-
-            $this->scope[] = $node;
-        }
+        $this->scope->add(...$scope);
     }
 
     /**
@@ -424,12 +477,6 @@ class Antibot implements LoggerAwareInterface
      */
     public function getScopedParameters(array $params): array
     {
-        $params = [$this->getParameterPrefix() => $params];
-        $scope  = $this->scope;
-        while ($node = array_pop($scope)) {
-            $params = [$node => $params];
-        }
-
-        return $params;
+        return $this->scope->wrap($params, $this->getParameterPrefix());
     }
 }

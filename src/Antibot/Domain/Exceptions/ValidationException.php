@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -46,5 +46,4 @@ use Jkphl\Antibot\Domain\Contract\AntibotException;
  */
 class ValidationException extends \LogicException implements AntibotException
 {
-
 }

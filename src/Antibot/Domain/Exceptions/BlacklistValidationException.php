@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -44,5 +44,4 @@ namespace Jkphl\Antibot\Domain\Exceptions;
  */
 class BlacklistValidationException extends ValidationException
 {
-
 }

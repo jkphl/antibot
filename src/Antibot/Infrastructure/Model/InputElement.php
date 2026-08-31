@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -88,7 +88,7 @@ class InputElement
     {
         $html = '<input';
         foreach ($this->attributes as $name => $value) {
-            $html .= ' '.htmlspecialchars($name).'="'.htmlspecialchars($value).'"';
+            $html .= ' ' . htmlspecialchars($name) . '="' . htmlspecialchars($value) . '"';
         }
         $html .= '/>';
 

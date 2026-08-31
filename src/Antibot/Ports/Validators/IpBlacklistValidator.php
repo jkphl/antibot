@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -76,7 +76,7 @@ class IpBlacklistValidator extends AbstractIpLookupValidator
         parent::validate($request, $antibot);
 
         // If the IP address is contained in the Whitelist: Skip validations
-        if ($this->strategy->lookup($this->ip)) {
+        if ($this->strategy->lookup($this->ipAddress)) {
             throw new BlacklistValidationException(static::NAME);
         }
 

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -39,6 +39,7 @@ namespace Jkphl\Antibot\Ports\Validators;
 use Jkphl\Antibot\Domain\Antibot;
 use Jkphl\Antibot\Domain\Exceptions\BlacklistValidationException;
 use Jkphl\Antibot\Infrastructure\Model\AbstractLookupValidator;
+use Jkphl\Antibot\Infrastructure\Model\ParameterSource;
 use Jkphl\Antibot\Ports\Contract\LookupStrategyInterface;
 use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Psr\Http\Message\ServerRequestInterface;
@@ -118,8 +119,10 @@ class ParameterBlacklistValidator extends AbstractLookupValidator
         $params = $this->getParams($request);
 
         // If the parameter is present
-        if (array_key_exists($this->parameter, $params)
-            && $this->strategy->lookup($params[$this->parameter])) {
+        if (
+            array_key_exists($this->parameter, $params)
+            && $this->strategy->lookup($params[$this->parameter])
+        ) {
             throw new BlacklistValidationException($this->parameter);
         }
 
@@ -136,20 +139,6 @@ class ParameterBlacklistValidator extends AbstractLookupValidator
      */
     protected function getParams(ServerRequestInterface $request): array
     {
-        switch ($this->type) {
-            case static::GET:
-                $params = $request->getQueryParams();
-                break;
-            case static::POST:
-                $params = $request->getParsedBody();
-                break;
-            default:
-                throw new InvalidArgumentException(
-                    sprintf(InvalidArgumentException::INVALID_PARAMETER_TYPE_STR, $this->type),
-                    InvalidArgumentException::INVALID_PARAMETER_TYPE
-                );
-        }
-
-        return $params;
+        return ParameterSource::extract($request, $this->type);
     }
 }

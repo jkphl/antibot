@@ -1,0 +1,125 @@
+# =============================================================================
+# jkphl/antibot GitLab CI/CD Pipeline
+# =============================================================================
+#
+# Stages:
+#   1. prepare - Install dependencies (composer)
+#   2. analyze - Run linters and static analysis (parallel)
+#   3. test    - Run PHPUnit tests
+#
+# The image is pinned to PHP 7.4 on purpose. The library is consumed by a TYPO3 10.4
+# installation, which cannot go higher, so 7.4 is the version that has to hold — a
+# green pipeline on a newer runtime would prove the wrong thing.
+#
+# =============================================================================
+
+image: images.tollwerk.net/docker/tollwerk/php-ci:7
+
+# -----------------------------------------------------------------------------
+# Global cache configuration
+# -----------------------------------------------------------------------------
+cache:
+  key: ${CI_COMMIT_REF_SLUG}-v1
+  paths:
+    - vendor/
+
+# -----------------------------------------------------------------------------
+# Variables
+# -----------------------------------------------------------------------------
+variables:
+  FF_NETWORK_PER_BUILD: 1
+
+# -----------------------------------------------------------------------------
+# Stages
+# -----------------------------------------------------------------------------
+stages:
+  - prepare
+  - analyze
+  - test
+
+# =============================================================================
+# PREPARE STAGE
+# =============================================================================
+
+# Every package this library needs comes from Packagist, so no credentials for
+# code.tollwerk.net are configured here. If that ever changes, the token line from the
+# other tollwerk pipelines belongs in this before_script.
+composer:
+  stage: prepare
+  before_script:
+    - php -v
+    - composer selfupdate
+    - composer --version
+  script:
+    - composer install --prefer-dist --no-ansi --no-interaction --no-progress --no-scripts
+  artifacts:
+    paths:
+      - vendor/
+    expire_in: 1 day
+
+# =============================================================================
+# ANALYZE STAGE (linters run in parallel)
+# =============================================================================
+
+phpcs:
+  stage: analyze
+  script:
+    - ./vendor/bin/phpcs --version
+    - ./vendor/bin/phpcs --standard=phpcs.xml --extensions=php src
+  needs:
+    - job: composer
+      artifacts: true
+  allow_failure: false
+
+phpmd:
+  stage: analyze
+  script:
+    - ./vendor/bin/phpmd --version
+    - ./vendor/bin/phpmd src/Antibot text phpmd.xml --exclude src/Antibot/Tests
+    - ./vendor/bin/phpmd src/Antibot/Tests text phpmd-tests.xml
+  needs:
+    - job: composer
+      artifacts: true
+  allow_failure: false
+
+# The dependency graph in the README is generated from composer.json. This job renders
+# it again and fails if the result differs from what is checked in — which is the only
+# thing that keeps a hand-committed picture from quietly going out of date.
+depgraph:
+  stage: analyze
+  script:
+    - php bin/render-dependency-graph.php
+    - git diff --exit-code -- README.md
+  needs:
+    - job: composer
+      artifacts: true
+  allow_failure: false
+
+# =============================================================================
+# TEST STAGE
+# =============================================================================
+
+unit_tests:
+  stage: test
+  needs:
+    - job: composer
+      artifacts: true
+    - job: phpcs
+      artifacts: false
+    - job: phpmd
+      artifacts: false
+  variables:
+    XDEBUG_MODE: coverage
+  before_script:
+    - php -v
+    - ./vendor/bin/phpunit --version
+  script:
+    - ./vendor/bin/phpunit --configuration phpunit.xml.dist --coverage-text --coverage-cobertura=coverage.xml
+  coverage: '/^\s*Lines:\s*\d+.\d+\%/'
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    expire_in: 7 days

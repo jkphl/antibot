@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -70,4 +70,28 @@ class HmacValidationException extends ErrorException
      * @var int
      */
     const INVALID_REQUEST_TIMING = 1544292684;
+    /**
+     * Blocked armor
+     *
+     * @var string
+     */
+    const BLOCKED_STR = 'The armor of this form was issued in a blocked state';
+    /**
+     * Blocked armor
+     *
+     * @var int
+     */
+    const BLOCKED = 1788177030;
+    /**
+     * HMAC does not match the submitted timestamp
+     *
+     * @var string
+     */
+    const INVALID_HMAC_STR = 'The HMAC does not match the submitted timestamp';
+    /**
+     * HMAC does not match the submitted timestamp
+     *
+     * @var int
+     */
+    const INVALID_HMAC = 1788177031;
 }

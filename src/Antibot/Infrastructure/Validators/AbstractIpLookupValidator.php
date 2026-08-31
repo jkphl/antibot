@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -54,7 +54,7 @@ abstract class AbstractIpLookupValidator extends AbstractLookupValidator
      *
      * @var string
      */
-    protected $ip;
+    protected $ipAddress;
 
     /**
      * Validate a request
@@ -77,7 +77,7 @@ abstract class AbstractIpLookupValidator extends AbstractLookupValidator
             );
         }
 
-        $this->ip = $serverParams['REMOTE_ADDR'];
+        $this->ipAddress = $serverParams['REMOTE_ADDR'];
 
         return true;
     }

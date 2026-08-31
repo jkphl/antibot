@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -55,10 +55,12 @@ class HmacFactory
     public static function createFromString(string $input, $secret = ''): string
     {
         $hashAlgorithm = 'sha1';
-        if (extension_loaded('hash')
+        if (
+            extension_loaded('hash')
             && function_exists('hash_hmac')
             && function_exists('hash_algos')
-            && in_array($hashAlgorithm, hash_algos())) {
+            && in_array($hashAlgorithm, hash_algos())
+        ) {
             return hash_hmac($hashAlgorithm, $input, $secret);
         }
 
@@ -79,13 +81,16 @@ class HmacFactory
         $hashBlocksize = 64;
         $opad          = str_repeat(chr(92), $hashBlocksize);
         $ipad          = str_repeat(chr(54), $hashBlocksize);
-        if (strlen($secret) > $hashBlocksize) {
-            $key = str_pad(pack('H*', call_user_func($hashAlgorithm, $secret)), $hashBlocksize, chr(0));
-        } else {
-            $key = str_pad($secret, $hashBlocksize, chr(0));
-        }
 
-        return call_user_func($hashAlgorithm,
-            ($key ^ $opad).pack('H*', call_user_func($hashAlgorithm, (($key ^ $ipad).$input))));
+        // A secret longer than one hash block is condensed to its digest first
+        $keyMaterial = (strlen($secret) > $hashBlocksize)
+            ? pack('H*', call_user_func($hashAlgorithm, $secret))
+            : $secret;
+        $key         = str_pad($keyMaterial, $hashBlocksize, chr(0));
+
+        return call_user_func(
+            $hashAlgorithm,
+            ($key ^ $opad) . pack('H*', call_user_func($hashAlgorithm, (($key ^ $ipad) . $input)))
+        );
     }
 }

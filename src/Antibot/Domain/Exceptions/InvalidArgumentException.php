@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -58,4 +58,16 @@ class InvalidArgumentException extends \InvalidArgumentException implements Anti
      * @var int
      */
     const INVALID_SCOPE_NODE = 1546963356;
+    /**
+     * No parameter source left to read the Antibot data from
+     *
+     * @var string
+     */
+    const NO_DATA_SOURCE_STR = 'At least one parameter source must remain enabled';
+    /**
+     * No parameter source left to read the Antibot data from
+     *
+     * @var int
+     */
+    const NO_DATA_SOURCE = 1788177001;
 }

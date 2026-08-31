@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -37,7 +37,6 @@
 namespace Jkphl\Antibot\Ports\Validators;
 
 use Jkphl\Antibot\Domain\Antibot;
-use Jkphl\Antibot\Domain\Exceptions\InvalidRequestMethodOrderException;
 use Jkphl\Antibot\Domain\Exceptions\SkippedValidationException;
 use Jkphl\Antibot\Infrastructure\Exceptions\HmacValidationException;
 use Jkphl\Antibot\Infrastructure\Factory\HmacFactory;
@@ -66,18 +65,6 @@ class HmacValidator extends AbstractValidator
      * @var null|array
      */
     protected $submissionTimes = null;
-    /**
-     * Previous request method extracted from valid HMAC
-     *
-     * @var string|null
-     */
-    protected $previousMethod = null;
-    /**
-     * Previous validation result
-     *
-     * @var null|bool
-     */
-    protected $validated = null;
     /**
      * Validation order position
      *
@@ -120,6 +107,17 @@ class HmacValidator extends AbstractValidator
      * @var string
      */
     const BLOCK = 'BLOCK';
+    /**
+     * Maximum number of timestamps probed when no timestamp was submitted
+     *
+     * The armor always carries a timestamp as long as submission times are enabled, so
+     * a submission without one has had it stripped. Probing the full window on its
+     * behalf would let anyone buy thousands of HMAC computations for the price of one
+     * request; the cap bounds that.
+     *
+     * @var int
+     */
+    const MAXIMUM_TIMING_PROBES = 600;
 
     /**
      * Set the request method vector
@@ -208,14 +206,7 @@ class HmacValidator extends AbstractValidator
         }
 
         // Validate the submitted HMAC
-        $success = $this->validateHmac($data['hmac'], $request, $antibot);
-
-        // If the request method vector was valid: Store the initial request method for further use
-        if (!empty($this->methodVector)) {
-            $this->previousMethod = $this->methodVector[0];
-        }
-
-        return $success;
+        return $this->validateHmac($data['hmac'], $request, $antibot);
     }
 
     /**
@@ -236,11 +227,11 @@ class HmacValidator extends AbstractValidator
         }
 
         $now   = null;
-        $hmac  = $this->calculateHmac($request, $antibot, $now);
+        $hmac  = $this->calculateHmac($antibot, $now);
         $armor = [
             new InputElement([
                 'type'  => 'hidden',
-                'name'  => $antibot->getParameterPrefix().'[hmac]',
+                'name'  => $antibot->getParameterPrefix() . '[hmac]',
                 'value' => $hmac
             ])
         ];
@@ -248,7 +239,7 @@ class HmacValidator extends AbstractValidator
         if ($now !== null) {
             $armor[] = new InputElement([
                 'type'  => 'hidden',
-                'name'  => $antibot->getParameterPrefix().'[ts]',
+                'name'  => $antibot->getParameterPrefix() . '[ts]',
                 'value' => intval($now)
             ]);
         }
@@ -273,8 +264,11 @@ class HmacValidator extends AbstractValidator
         // Short-circuit blocked HMAC
         $hmacBlock   = $hmacParams;
         $hmacBlock[] = self::BLOCK;
-        if (HmacFactory::createFromString(serialize($hmacBlock), $antibot->getUnique()) === $hmac) {
-            return false;
+        if (hash_equals(HmacFactory::createFromString(serialize($hmacBlock), $antibot->getSigningKey()), $hmac)) {
+            throw new HmacValidationException(
+                HmacValidationException::BLOCKED_STR,
+                HmacValidationException::BLOCKED
+            );
         }
 
         // Validate the request method vector
@@ -286,9 +280,9 @@ class HmacValidator extends AbstractValidator
         }
 
         // Else: Do a simple validation without request timings
-        $currentHMAC = HmacFactory::createFromString(serialize($hmacParams), $antibot->getUnique());
+        $currentHMAC = HmacFactory::createFromString(serialize($hmacParams), $antibot->getSigningKey());
 
-        return $hmac === $currentHMAC;
+        return hash_equals($currentHMAC, $hmac);
     }
 
     /**
@@ -329,40 +323,66 @@ class HmacValidator extends AbstractValidator
      */
     protected function validateRequestTiming(string $hmac, Antibot $antibot, array $hmacParams): bool
     {
-        // If submission time checks are enabled
-        if (!empty($this->submissionTimes)) {
-            list($first, $min, $max) = $this->submissionTimes;
-            $now       = time();
-            $initial   = $now - $first;
-            $data      = $antibot->getData();
-            $timestamp = empty($data['ts']) ? null : $data['ts'];
+        // If submission time checks are disabled
+        if (empty($this->submissionTimes)) {
+            return false;
+        }
 
-            // If a timestamp has been submitted
-            if ($timestamp
-                && (($timestamp + $min) <= $now)
-                && (($timestamp + $max) >= $now)
-                && $this->probeTimedHmacAsInitialAndFollowup($hmac, $antibot, $hmacParams, $timestamp, $initial)
-            ) {
+        list($first, $min, $max) = $this->submissionTimes;
+        $now       = $antibot->getClock()->now();
+        $initial   = $now - $first;
+        $data      = $antibot->getData();
+        $timestamp = empty($data['ts']) ? null : intval($data['ts']);
+
+        // If a timestamp has been submitted, it is the only candidate worth probing:
+        // Anyone able to produce a matching HMAC for a different second could have
+        // submitted that second instead. Searching the window on its behalf would only
+        // spend the server's time.
+        if ($timestamp !== null) {
+            // If the submission arrived too early or too late
+            if ((($timestamp + $min) > $now) || (($timestamp + $max) < $now)) {
+                $antibot->getLogger()->debug(
+                    "[HMAC] Rejected submitted timestamp $timestamp (outside the " . intval($min) . '-' . intval($max) . 's window)'
+                );
+
+                throw new HmacValidationException(
+                    HmacValidationException::INVALID_REQUEST_TIMING_STR,
+                    HmacValidationException::INVALID_REQUEST_TIMING
+                );
+            }
+
+            // If the HMAC matches the submitted timestamp
+            if ($this->probeTimedHmacAsInitialAndFollowup($hmac, $antibot, $hmacParams, $timestamp, $initial)) {
                 $antibot->getLogger()->debug("[HMAC] Validated using submitted timestamp $timestamp");
 
                 return true;
-            } else {
-                // Run through the valid seconds range
-                for ($time = $now - $min; $time >= $now - $max; --$time) {
-                    // If the HMAC validates as initial or follow-up request
-                    if ($this->probeTimedHmacAsInitialAndFollowup($hmac, $antibot, $hmacParams, $time, $initial)) {
-                        return true;
-                    }
-                }
             }
 
             throw new HmacValidationException(
-                HmacValidationException::INVALID_REQUEST_TIMING_STR,
-                HmacValidationException::INVALID_REQUEST_TIMING
+                HmacValidationException::INVALID_HMAC_STR,
+                HmacValidationException::INVALID_HMAC
             );
         }
 
-        return false;
+        // No timestamp was submitted: Probe the window, bounded
+        $earliest = max($now - $max, $now - $min - self::MAXIMUM_TIMING_PROBES + 1);
+        for ($time = $now - $min; $time >= $earliest; --$time) {
+            // If the HMAC validates as initial or follow-up request
+            if ($this->probeTimedHmacAsInitialAndFollowup($hmac, $antibot, $hmacParams, $time, $initial)) {
+                $antibot->getLogger()->debug("[HMAC] Validated by probing, timestamp $time");
+
+                return true;
+            }
+        }
+
+        $antibot->getLogger()->debug(
+            '[HMAC] Probed ' . ($now - $min - $earliest + 1) . ' timestamp(s) without a match'
+        );
+
+        throw new HmacValidationException(
+            HmacValidationException::INVALID_REQUEST_TIMING_STR,
+            HmacValidationException::INVALID_REQUEST_TIMING
+        );
     }
 
     /**
@@ -383,71 +403,99 @@ class HmacValidator extends AbstractValidator
         int $timestamp,
         int $initial
     ): bool {
-        // If the HMAC validates with auto-guessed mode: Succeed
-        if ($this->probeTimedHmac($hmac, $antibot, $hmacParams, $timestamp, $timestamp > $initial)) {
-            return true;
+        // An armor younger than the initial minimum can only belong to a follow-up
+        if ($timestamp > $initial) {
+            return $this->probeFollowUpHmac($hmac, $antibot, $hmacParams, $timestamp);
         }
 
-        // Also test as late follow-up request
-        if (($timestamp <= $initial) && $this->probeTimedHMAC($hmac, $antibot, $hmacParams, $timestamp, true)) {
-            return true;
-        }
-
-        return false;
+        // An older one may be either — a form left open across several steps stays valid
+        return $this->probeInitialHmac($hmac, $antibot, $hmacParams, $timestamp)
+            || $this->probeFollowUpHmac($hmac, $antibot, $hmacParams, $timestamp);
     }
 
     /**
-     * Probe a timed HMAC
+     * Probe an HMAC as an initial submission
      *
      * @param string $hmac      HMAC
      * @param Antibot $antibot  Antibot instance
      * @param array $hmacParams HMAC params
      * @param int $timestamp    Timestamp
-     * @param bool $followUp    Is a follow-up request
      *
      * @return bool HMAC is valid
      */
-    protected function probeTimedHmac(
+    protected function probeInitialHmac(
         string $hmac,
         Antibot $antibot,
         array $hmacParams,
-        int $timestamp,
-        bool $followUp = false
+        int $timestamp
     ): bool {
-        if ($followUp) {
-            $hmacParams[] = true;
-        }
         $hmacParams[] = $timestamp;
-        $currentHMAC  = HmacFactory::createFromString(serialize($hmacParams), $antibot->getUnique());
 
-        $antibot->getLogger()->debug("[HMAC] Probing $timestamp (".($followUp ? 'FLLW' : 'INIT')."): $currentHMAC");
+        return $this->matches($hmac, $antibot, $hmacParams);
+    }
 
-        return $currentHMAC == $hmac;
+    /**
+     * Probe an HMAC as a follow-up submission
+     *
+     * @param string $hmac      HMAC
+     * @param Antibot $antibot  Antibot instance
+     * @param array $hmacParams HMAC params
+     * @param int $timestamp    Timestamp
+     *
+     * @return bool HMAC is valid
+     */
+    protected function probeFollowUpHmac(
+        string $hmac,
+        Antibot $antibot,
+        array $hmacParams,
+        int $timestamp
+    ): bool {
+        $hmacParams[] = true;
+        $hmacParams[] = $timestamp;
+
+        return $this->matches($hmac, $antibot, $hmacParams);
+    }
+
+    /**
+     * Test whether a set of HMAC parameters yields the submitted HMAC
+     *
+     * @param string $hmac      HMAC
+     * @param Antibot $antibot  Antibot instance
+     * @param array $hmacParams HMAC params
+     *
+     * @return bool HMAC is valid
+     */
+    protected function matches(string $hmac, Antibot $antibot, array $hmacParams): bool
+    {
+        $currentHMAC = HmacFactory::createFromString(serialize($hmacParams), $antibot->getSigningKey());
+
+        return hash_equals($currentHMAC, $hmac);
     }
 
     /**
      * Calculate the HMAC
      *
-     * @param ServerRequestInterface $request Request
-     * @param Antibot $antibot                Antibot instance
-     * @param int|null $now                   Current timestamp
+     * @param Antibot $antibot Antibot instance
+     * @param int|null $now    Current timestamp
      *
      * @return string HMAC
      */
-    protected function calculateHmac(ServerRequestInterface $request, Antibot $antibot, int &$now = null): string
+    protected function calculateHmac(Antibot $antibot, int &$now = null): string
     {
         $hmacParams = [$antibot->getUnique()];
         $now        = null;
 
-        // Invalidate the HMAC if there's a current, invalid one
-        if (false) {
+        // Hand out an armor that cannot validate if the instance is blocked
+        if ($antibot->isBlocked()) {
             $hmacParams[] = self::BLOCK;
-        } else {
-            $this->calculateRequestMethodVectorHmac($request, $hmacParams);
-            $this->calculateRequestTimingHmac($antibot, $hmacParams, $now);
+
+            return HmacFactory::createFromString(serialize($hmacParams), $antibot->getSigningKey());
         }
 
-        $hmac = HmacFactory::createFromString(serialize($hmacParams), $antibot->getUnique());
+        $this->calculateRequestMethodVectorHmac($hmacParams);
+        $this->calculateRequestTimingHmac($antibot, $hmacParams, $now);
+
+        $hmac = HmacFactory::createFromString(serialize($hmacParams), $antibot->getSigningKey());
 
         $antibot->getLogger()->debug("[HMAC] Created HMAC $hmac", $hmacParams);
 
@@ -457,17 +505,17 @@ class HmacValidator extends AbstractValidator
     /**
      * Add request method vector data to the HMAC configuration
      *
-     * @param ServerRequestInterface $request Request
-     * @param array $hmacParams               HMAC parameters
+     * @param array $hmacParams HMAC parameters
      */
-    protected function calculateRequestMethodVectorHmac(ServerRequestInterface $request, array &$hmacParams): void
+    protected function calculateRequestMethodVectorHmac(array &$hmacParams): void
     {
         // If the request method vector should be used
         if (!empty($this->methodVector)) {
-            $serverParams  = $request->getServerParams();
-            $requestMethod = $this->previousMethod ?: (empty($serverParams['REQUEST_METHOD']) ? '' : $serverParams['REQUEST_METHOD']);
-//            $requestMethod = empty($serverParams['REQUEST_METHOD']) ? '' : $serverParams['REQUEST_METHOD'];
-            $hmacParams[] = $this->validateRequestMethod($requestMethod);
+            // The vector states which method the form was served under, and validation
+            // checks for exactly that. Deriving it from the current request instead would
+            // break the second step of a multi-page form, where the form is served in
+            // response to a POST.
+            $hmacParams[] = $this->methodVector[0];
         }
     }
 
@@ -485,7 +533,7 @@ class HmacValidator extends AbstractValidator
             if (!empty($antibot->getData())) {
                 $hmacParams[] = true;
             }
-            $hmacParams[] = $now = time();
+            $hmacParams[] = $now = $antibot->getClock()->now();
         }
     }
 }

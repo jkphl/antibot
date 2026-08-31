@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -104,4 +104,16 @@ class InvalidArgumentException extends \Jkphl\Antibot\Domain\Exceptions\InvalidA
      * @var int
      */
     const IP_ADDRESS_UNKNOWN = 1544175065;
+    /**
+     * Invalid validation rule
+     *
+     * @var string
+     */
+    const INVALID_RULE_STR = 'Invalid validation rule "%s"';
+    /**
+     * Invalid validation rule
+     *
+     * @var int
+     */
+    const INVALID_RULE = 1788177002;
 }

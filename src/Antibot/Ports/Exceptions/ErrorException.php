@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -44,5 +44,4 @@ namespace Jkphl\Antibot\Ports\Exceptions;
  */
 class ErrorException extends \Jkphl\Antibot\Domain\Exceptions\ErrorException
 {
-
 }

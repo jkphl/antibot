@@ -1,7 +1,7 @@
 <?php
 
 /**
- * antibot
+ * Antibot
  *
  * @category   Jkphl
  * @package    Jkphl\Antibot
@@ -111,20 +111,28 @@ class HoneypotValidator extends AbstractValidator
         // Run through the honeypot configuration
         foreach ($honeypots as $name => $config) {
             if (is_array($config)) {
-                $honeypotPrefix = $prefix ? $prefix.'['.htmlspecialchars($name).']' : htmlspecialchars($name);
+                $honeypotPrefix = $prefix ? $prefix . '[' . htmlspecialchars($name) . ']' : htmlspecialchars($name);
                 if (array_key_exists($name, $data)) {
                     $this->validateHoneypotsRecursive($config, $data[$name], $antibot, $honeypotPrefix);
                 }
                 continue;
             }
 
-            // If the honeypot was submitted empty (or not submitted at all): Succeed
-            if (!array_key_exists($name, $data) || !strlen($data[$name])) {
+            // If the honeypot was not submitted at all: Succeed
+            if (!array_key_exists($name, $data)) {
                 continue;
             }
 
-            $honeypotName = $prefix ? $prefix.'['.htmlspecialchars($name).']' : htmlspecialchars($name);
-            $antibot->getLogger()->debug('[HNPT] Triggered honeypot "'.$honeypotName.'"');
+            // The armor hands out an empty string, and that is the only value a browser
+            // sends back untouched. Everything else came from somewhere else — a lone
+            // space as much as an array, which no form control produces at all and which
+            // the plain length check used to wave through.
+            if (($data[$name] === '') || ($data[$name] === null)) {
+                continue;
+            }
+
+            $honeypotName = $prefix ? $prefix . '[' . htmlspecialchars($name) . ']' : htmlspecialchars($name);
+            $antibot->getLogger()->debug('[HNPT] Triggered honeypot "' . $honeypotName . '"');
             throw new HoneypotValidationException(
                 sprintf(HoneypotValidationException::TRIGGERED_HONEYPOT_STR, $honeypotName),
                 HoneypotValidationException::TRIGGERED_HONEYPOT
@@ -162,12 +170,12 @@ class HoneypotValidator extends AbstractValidator
         // Run through the honeypot configuration
         foreach ($honeypots as $name => $config) {
             if (is_array($config)) {
-                $honeypotPrefix = $prefix ? $prefix.'['.htmlspecialchars($name).']' : htmlspecialchars($name);
+                $honeypotPrefix = $prefix ? $prefix . '[' . htmlspecialchars($name) . ']' : htmlspecialchars($name);
                 $this->createHoneypotsRecursive($config, $armor, $honeypotPrefix);
                 continue;
             }
 
-            $honeypotName = $prefix ? $prefix.'['.htmlspecialchars($name).']' : htmlspecialchars($name);
+            $honeypotName = $prefix ? $prefix . '[' . htmlspecialchars($name) . ']' : htmlspecialchars($name);
             $armor[]      = new InputElement([
                 'type'  => $config ?: 'text',
                 'name'  => $honeypotName,
