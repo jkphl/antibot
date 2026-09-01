@@ -4,7 +4,7 @@ All Notable changes to *jkphl/antibot* will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
-## NEXT - YYYY-MM-DD
+## 2.0.0 - 2026-09-01
 
 ### Added
 - Content heuristics: `ParameterPlausibilityValidator` (word and character counts per
