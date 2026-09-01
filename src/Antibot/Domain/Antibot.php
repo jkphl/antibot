@@ -118,6 +118,12 @@ class Antibot implements LoggerAwareInterface
      */
     protected $secret = '';
     /**
+     * Client address, as the application resolved it
+     *
+     * @var string|null
+     */
+    protected $clientAddress = null;
+    /**
      * Clock
      *
      * @var ClockInterface
@@ -215,6 +221,44 @@ class Antibot implements LoggerAwareInterface
     {
         $this->checkImmutable();
         $this->secret = $secret;
+    }
+
+    /**
+     * Set the client address
+     *
+     * Behind a reverse proxy, `REMOTE_ADDR` is the proxy — the same value for every
+     * visitor. A ban imposed on it bans everybody, and a whitelist entry lets everybody
+     * through. Which header carries the real address, and which hops may be trusted, is
+     * knowledge the surrounding application has and this library does not: it is told the
+     * answer rather than guessing at one.
+     *
+     * @param string|null $clientAddress Client address (NULL to fall back to REMOTE_ADDR)
+     *
+     * @throws RuntimeException If the Antibot instance is immutable
+     */
+    public function setClientAddress(?string $clientAddress): void
+    {
+        $this->checkImmutable();
+        $clientAddress       = ($clientAddress === null) ? null : trim($clientAddress);
+        $this->clientAddress = strlen(strval($clientAddress)) ? $clientAddress : null;
+    }
+
+    /**
+     * Return the client address behind a request
+     *
+     * @param ServerRequestInterface $request Request
+     *
+     * @return string|null Client address (NULL if it cannot be determined)
+     */
+    public function getClientAddress(ServerRequestInterface $request): ?string
+    {
+        if ($this->clientAddress !== null) {
+            return $this->clientAddress;
+        }
+
+        $serverParams = $request->getServerParams();
+
+        return empty($serverParams['REMOTE_ADDR']) ? null : strval($serverParams['REMOTE_ADDR']);
     }
 
     /**

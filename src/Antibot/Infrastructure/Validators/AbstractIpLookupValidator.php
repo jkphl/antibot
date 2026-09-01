@@ -67,17 +67,19 @@ abstract class AbstractIpLookupValidator extends AbstractLookupValidator
      */
     public function validate(ServerRequestInterface $request, Antibot $antibot): bool
     {
-        $serverParams = $request->getServerParams();
+        // Asked of the instance, not of the request: behind a reverse proxy the request
+        // names the proxy, and a list that matched on it would cover every visitor at once
+        $ipAddress = $antibot->getClientAddress($request);
 
         // If the IP address is unknown
-        if (empty($serverParams['REMOTE_ADDR'])) {
+        if ($ipAddress === null) {
             throw new InvalidArgumentException(
                 InvalidArgumentException::IP_ADDRESS_UNKNOWN_STR,
                 InvalidArgumentException::IP_ADDRESS_UNKNOWN
             );
         }
 
-        $this->ipAddress = $serverParams['REMOTE_ADDR'];
+        $this->ipAddress = $ipAddress;
 
         return true;
     }

@@ -108,6 +108,57 @@ class BanValidatorTest extends AbstractTestBase
     }
 
     /**
+     * Test that a stated client address beats the one in the request
+     *
+     * Behind a reverse proxy the request names the proxy for every visitor alike. A ban
+     * imposed on that address would lock out everybody at once — the case that took a
+     * production site down and the reason this setter exists.
+     */
+    public function testStatedClientAddressWins(): void
+    {
+        $store = new ArrayExpiringStore(new TestClock());
+        $store->remember('ip:9.8.7.6', 3600);
+
+        $antibot = $this->createAntibot();
+        $antibot->setClientAddress('9.8.7.6');
+        $antibot->addValidator(new BanValidator($store));
+
+        // The request still carries 1.2.3.4, which is not banned
+        $result = $antibot->validate($this->createGetRequest());
+        $this->assertTrue($result->isBlacklisted());
+        $this->assertSame(['ip:9.8.7.6'], $result->getBlacklists());
+    }
+
+    /**
+     * Test that a ban is written for the stated address, not for the proxy
+     */
+    public function testStatedClientAddressIsTheSubject(): void
+    {
+        $antibot      = $this->createAntibot();
+        $banValidator = new BanValidator(new ArrayExpiringStore(new TestClock()));
+        $antibot->setClientAddress('9.8.7.6');
+        $antibot->addValidator($banValidator);
+        $antibot->validate($this->createGetRequest());
+
+        $this->assertSame('ip:9.8.7.6', $banValidator->getSubjectKey($this->createGetRequest(), $antibot));
+        $this->assertSame('ip:1.2.3.4', $banValidator->getSubjectKey($this->createGetRequest()));
+    }
+
+    /**
+     * Test that the request is used where no address was stated
+     */
+    public function testRequestAddressWithoutAStatedOne(): void
+    {
+        $store = new ArrayExpiringStore(new TestClock());
+        $store->remember('ip:1.2.3.4', 3600);
+
+        $antibot = $this->createAntibot();
+        $antibot->addValidator(new BanValidator($store));
+
+        $this->assertTrue($antibot->validate($this->createGetRequest())->isBlacklisted());
+    }
+
+    /**
      * Test that a ban expires
      */
     public function testExpiringBan(): void

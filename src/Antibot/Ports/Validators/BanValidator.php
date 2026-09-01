@@ -113,17 +113,24 @@ class BanValidator extends AbstractParameterValidator
      * Return the store key of the subject behind a request
      *
      * @param ServerRequestInterface $request Request
+     * @param Antibot|null $antibot           Antibot instance
      *
      * @return string|null Store key (NULL if the subject cannot be determined)
      * @throws InvalidArgumentException If the parameter source is invalid
      */
-    public function getSubjectKey(ServerRequestInterface $request): ?string
+    public function getSubjectKey(ServerRequestInterface $request, Antibot $antibot = null): ?string
     {
         // Ban by client address
         if ($this->path === null) {
-            $serverParams = $request->getServerParams();
+            // Behind a reverse proxy the request names the proxy, which is the same for
+            // everybody: a ban on it locks out every visitor at once. The instance knows
+            // better if the application told it — see Antibot::setClientAddress()
+            $serverParams  = $request->getServerParams();
+            $clientAddress = ($antibot === null)
+                ? ($serverParams['REMOTE_ADDR'] ?? null)
+                : $antibot->getClientAddress($request);
 
-            return empty($serverParams['REMOTE_ADDR']) ? null : 'ip:' . $serverParams['REMOTE_ADDR'];
+            return empty($clientAddress) ? null : 'ip:' . $clientAddress;
         }
 
         $value = $this->path->resolve($this->getParams($request));
@@ -145,7 +152,7 @@ class BanValidator extends AbstractParameterValidator
      */
     public function validate(ServerRequestInterface $request, Antibot $antibot): bool
     {
-        $key = $this->getSubjectKey($request);
+        $key = $this->getSubjectKey($request, $antibot);
 
         // An unknown subject cannot be banned
         if ($key === null) {

@@ -4,6 +4,20 @@ All Notable changes to *jkphl/antibot* will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
+## 2.1.0 - 2026-09-01
+
+### Added
+- `Antibot::setClientAddress()`, so the application can state the address it resolved
+  itself. Which header carries the real address behind a proxy, and which hops may be
+  trusted, is knowledge the surrounding application has and this library does not
+
+### Fixed
+- `BanValidator` and the IP lookup validators asked the request for `REMOTE_ADDR`, which
+  behind a reverse proxy is the proxy — the same value for every visitor. A ban imposed on
+  it locked out everybody, and a whitelist entry would have let everybody through.
+  Measured on a production site: two bans, both on container addresses of the proxy
+  network, and the form refused every visitor
+
 ## 2.0.0 - 2026-09-01
 
 ### Added
