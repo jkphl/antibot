@@ -4,6 +4,16 @@ All Notable changes to *jkphl/antibot* will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
+## 2.2.0 - 2026-11-22
+
+### Added
+- `ParameterStopwordValidator`, refusing a submission whose fields carry a stopword.
+  Stopwords match whole words or phrases, ignore casing and may end or start in a `*`
+  wildcard. They come from the new `StopwordListInterface`, which takes no part in the
+  signature and is only asked when there is something to check; `ArrayStopwordList`
+  covers static lists
+- `Text::containsTerm()` and `Text::findTerm()`
+
 ## 2.1.0 - 2026-09-01
 
 ### Added

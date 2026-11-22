@@ -53,6 +53,7 @@ addresses first, so that nothing later can overrule them:
 | 60 | `ParameterPlausibilityValidator` | Word and character counts per field |
 | 61 | `ParameterLinkValidator` | The number of hyperlinks in a field |
 | 62 | `ParameterEqualityValidator` | The same value repeated across unrelated fields |
+| 63 | `ParameterStopwordValidator` | Terms no welcome submission contains |
 | 100 | `HmacValidator` | Timing, request method order and the signed token |
 
 ## Installation

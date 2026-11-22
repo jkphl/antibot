@@ -40,9 +40,11 @@ use Jkphl\Antibot\Infrastructure\Exceptions\RuntimeException;
 use Jkphl\Antibot\Infrastructure\Model\InputElement;
 use Jkphl\Antibot\Ports\LookupStrategy\ArrayLookupStrategy;
 use Jkphl\Antibot\Ports\Store\ArrayExpiringStore;
+use Jkphl\Antibot\Ports\StopwordList\ArrayStopwordList;
 use Jkphl\Antibot\Ports\Validators\BanValidator;
 use Jkphl\Antibot\Ports\Validators\HoneypotValidator;
 use Jkphl\Antibot\Ports\Validators\IpBlacklistValidator;
+use Jkphl\Antibot\Ports\Validators\ParameterStopwordValidator;
 use Jkphl\Antibot\Tests\AbstractTestBase;
 use Jkphl\Antibot\Tests\Model\TestClock;
 
@@ -149,6 +151,43 @@ class SerializationTest extends AbstractTestBase
     public function testStoreValidatorDeserializationIsRefused(): void
     {
         $serialized = serialize(new BanValidator(new ArrayExpiringStore(new TestClock())));
+        $this->assertThrows(
+            RuntimeException::class,
+            RuntimeException::UNSUPPORTED_DESERIALIZATION,
+            function () use ($serialized) {
+                unserialize($serialized);
+            }
+        );
+    }
+
+    /**
+     * Test that a stopword list is represented by its class name
+     */
+    public function testStopwordListIsOpaque(): void
+    {
+        $serialized = serialize(new ParameterStopwordValidator(new ArrayStopwordList(['casino']), ['message']));
+
+        $this->assertStringContainsString(ArrayStopwordList::class, $serialized);
+        $this->assertStringNotContainsString('casino', $serialized);
+    }
+
+    /**
+     * Test that editing the stopword list does not rename the form fields
+     */
+    public function testStopwordsDoNotChangeTheSignature(): void
+    {
+        $this->assertSame(
+            serialize(new ParameterStopwordValidator(new ArrayStopwordList(['casino']), ['message'])),
+            serialize(new ParameterStopwordValidator(new ArrayStopwordList(['poker', 'bitcoin']), ['message']))
+        );
+    }
+
+    /**
+     * Test that restoring a stopword validator is refused
+     */
+    public function testStopwordValidatorDeserializationIsRefused(): void
+    {
+        $serialized = serialize(new ParameterStopwordValidator(new ArrayStopwordList(['casino']), ['message']));
         $this->assertThrows(
             RuntimeException::class,
             RuntimeException::UNSUPPORTED_DESERIALIZATION,

@@ -165,4 +165,66 @@ class TextTest extends AbstractTestBase
             'empty'      => ['   ', ''],
         ];
     }
+
+    /**
+     * Test the term matching
+     *
+     * @param string $string   String
+     * @param string $term     Term
+     * @param bool $expected   Expected match
+     *
+     * @dataProvider termProvider
+     */
+    public function testContainsTerm(string $string, string $term, bool $expected): void
+    {
+        $this->assertSame($expected, Text::containsTerm($string, $term));
+    }
+
+    /**
+     * Strings, terms and whether the one contains the other
+     *
+     * @return array[] Test data
+     */
+    public function termProvider(): array
+    {
+        return [
+            'a whole word'              => ['Best casino in town', 'casino', true],
+            'casing'                    => ['Best CASINO in town', 'Casino', true],
+            'Unicode casing'            => ['ÄRGER IM PARADIES', 'ärger', true],
+            'at the very start'         => ['casino', 'casino', true],
+            'next to punctuation'       => ['(casino)!', 'casino', true],
+            'next to a hyphen'          => ['casino-bonus', 'casino', true],
+            'within a word'             => ['Greetings from Sussex', 'sex', false],
+            'at the start of a word'    => ['casinos', 'casino', false],
+            'next to a digit'           => ['casino24', 'casino', false],
+            'next to an umlaut'         => ['Bösex', 'sex', false],
+            'a phrase'                  => ['Get your free bitcoin now', 'free bitcoin', true],
+            'a phrase across lines'     => ["Get your free\n  bitcoin now", 'free bitcoin', true],
+            'a phrase out of order'     => ['Get your bitcoin free now', 'free bitcoin', false],
+            'a trailing wildcard'       => ['Our casinos are the best', 'casino*', true],
+            'a trailing wildcard bare'  => ['Our casino is the best', 'casino*', true],
+            'a leading wildcard'        => ['Best onlinecasino', '*casino', true],
+            'a wildcard within a word'  => ['Visit Casinobonus now', 'casino*', true],
+            'a wildcard stops at words' => ['casino bonus', 'casino*bonus', false],
+            'a regex character'         => ['Earn $$$ fast', '$$$', true],
+            'a regex character inside'  => ['Earn 1000 fast', '1.00', false],
+            'a padded term'             => ['Best casino in town', '  casino  ', true],
+            'an empty term'             => ['Best casino in town', '', false],
+            'a bare wildcard'           => ['Best casino in town', '*', false],
+            'only wildcards'            => ['Best casino in town', '* *', false],
+            'invalid UTF-8'             => ["Best \xC3\x28 CASINO", 'casino', true],
+            'invalid UTF-8, no hit'     => ["Best \xC3\x28 poker", 'casino', false],
+            'invalid UTF-8 term'        => ['Best casino in town', "casino\xC3\x28", false],
+        ];
+    }
+
+    /**
+     * Test that the first contained term is returned
+     */
+    public function testFindTerm(): void
+    {
+        $this->assertSame('casino', Text::findTerm('Best casino in town', ['poker', ' casino ', 'town']));
+        $this->assertNull(Text::findTerm('Best casino in town', ['poker', 'casinos']));
+        $this->assertNull(Text::findTerm('Best casino in town', []));
+    }
 }

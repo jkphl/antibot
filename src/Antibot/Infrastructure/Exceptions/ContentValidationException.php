@@ -120,4 +120,16 @@ class ContentValidationException extends ErrorException
      * @var int
      */
     const REPEATED_VALUE = 1788177015;
+    /**
+     * Stopword
+     *
+     * @var string
+     */
+    const STOPWORD_STR = 'Parameter "%s" carries the stopword "%s"';
+    /**
+     * Stopword
+     *
+     * @var int
+     */
+    const STOPWORD = 1788177016;
 }

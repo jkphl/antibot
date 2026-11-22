@@ -162,6 +162,27 @@ new ParameterEqualityValidator(['name', 'subject', 'message']);
 Refuses submissions in which several unrelated fields carry one and the same value.
 Comparison ignores casing and collapses whitespace. Empty fields are ignored.
 
+### ParameterStopwordValidator (63)
+
+```php
+new ParameterStopwordValidator(new ArrayStopwordList(['casino*', 'free bitcoin']), ['subject', 'message']);
+```
+
+Refuses a submission as soon as one of the given fields carries a stopword. A stopword
+is a word or a phrase; it matches whole words only and ignores casing, Unicode included,
+so `sex` leaves "Sussex" alone. The words of a phrase may be separated by any whitespace.
+A `*` stands for any number of further letters: `casino*` also catches "casinos" and
+"Casinobonus". A term made of wildcards alone matches nothing.
+
+There is no threshold — a single hit refuses. Keep the list sharp: a term an honest
+person might type refuses that person, and a refusal that ends in a ban keeps them out.
+
+The terms come from a `StopwordListInterface`, which is only asked once a field to check
+is actually present. `ArrayStopwordList` covers static lists; terms that have to be
+maintained at runtime belong behind a list of your own. Like the lookup strategies, the
+list takes no part in the signature, so editing it does not rename the fields of forms
+already handed out.
+
 ### ParameterSetValidator (40)
 
 ```php
