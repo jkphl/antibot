@@ -139,9 +139,9 @@ abstract class AbstractTestBase extends TestCase
      * @return Antibot Antibot instance
      */
     protected function createAntibot(
-        string $session = null,
-        ClockInterface $clock = null,
-        string $prefix = null
+        ?string $session = null,
+        ?ClockInterface $clock = null,
+        ?string $prefix = null
     ): Antibot {
         $antibot = new Antibot(
             ($session === null) ? self::SESSION : $session,
@@ -197,7 +197,7 @@ abstract class AbstractTestBase extends TestCase
      *
      * @return array Armor parameters
      */
-    protected function armorParams(Antibot $antibot, ServerRequestInterface $request = null): array
+    protected function armorParams(Antibot $antibot, ?ServerRequestInterface $request = null): array
     {
         $request = ($request === null) ? $this->createGetRequest() : $request;
 

@@ -63,7 +63,7 @@ class InputElement
      * @param string[] $attributes    Element Attributes
      * @param \Closure|null $renderer Optional: Renderer
      */
-    public function __construct(array $attributes = [], \Closure $renderer = null)
+    public function __construct(array $attributes = [], ?\Closure $renderer = null)
     {
         $this->attributes = $attributes;
         $this->renderer   = $renderer;

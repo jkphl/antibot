@@ -9,7 +9,8 @@
 #
 # The image is pinned to PHP 7.4 on purpose. The library is consumed by a TYPO3 10.4
 # installation, which cannot go higher, so 7.4 is the version that has to hold — a
-# green pipeline on a newer runtime would prove the wrong thing.
+# green pipeline on a newer runtime would prove the wrong thing. TYPO3 14 runs it on
+# PHP 8.5, so the tests run there as well; a deprecation fails them on both.
 #
 # =============================================================================
 
@@ -123,3 +124,20 @@ unit_tests:
         coverage_format: cobertura
         path: coverage.xml
     expire_in: 7 days
+
+# The same tests on the newest runtime. The vendor directory installed under 7.4 serves
+# here too: PHPUnit 9.6 and the PSR packages support both.
+unit_tests_8.5:
+  stage: test
+  image: images.tollwerk.net/docker/tollwerk/php-ci:8.5
+  needs:
+    - job: composer
+      artifacts: true
+    - job: phpcs
+      artifacts: false
+    - job: phpmd
+      artifacts: false
+  before_script:
+    - php -v
+  script:
+    - ./vendor/bin/phpunit --configuration phpunit.xml.dist --no-coverage

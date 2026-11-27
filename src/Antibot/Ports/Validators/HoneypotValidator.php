@@ -75,7 +75,7 @@ class HoneypotValidator extends AbstractValidator
      * @param array $honeypots   Honeypot field names & structure
      * @param \Closure $renderer Field renderer
      */
-    public function __construct(array $honeypots, \Closure $renderer = null)
+    public function __construct(array $honeypots, ?\Closure $renderer = null)
     {
         $this->honeypots = $honeypots;
         $this->renderer  = $renderer;

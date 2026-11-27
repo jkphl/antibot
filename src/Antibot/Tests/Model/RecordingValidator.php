@@ -83,7 +83,7 @@ class RecordingValidator extends AbstractValidator
      * @param int $position             Validation order position
      * @param \Throwable|null $exception Exception to be thrown
      */
-    public function __construct(string $name, int $position, \Throwable $exception = null)
+    public function __construct(string $name, int $position, ?\Throwable $exception = null)
     {
         $this->name      = $name;
         $this->position  = $position;

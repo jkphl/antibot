@@ -118,7 +118,7 @@ class BanValidator extends AbstractParameterValidator
      * @return string|null Store key (NULL if the subject cannot be determined)
      * @throws InvalidArgumentException If the parameter source is invalid
      */
-    public function getSubjectKey(ServerRequestInterface $request, Antibot $antibot = null): ?string
+    public function getSubjectKey(ServerRequestInterface $request, ?Antibot $antibot = null): ?string
     {
         // Ban by client address
         if ($this->path === null) {

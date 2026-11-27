@@ -125,7 +125,7 @@ class HmacValidator extends AbstractValidator
      * @param string $previous Previous request
      * @param string $current  Current request
      */
-    public function setMethodVector(string $previous = null, string $current = null): void
+    public function setMethodVector(?string $previous = null, ?string $current = null): void
     {
         // If the request method vector should be unset
         if ($previous === null) {
@@ -165,7 +165,7 @@ class HmacValidator extends AbstractValidator
      * @param float $min              Minimum submission time
      * @param float|null $minFollowUp Minimum submission time for follow-up submissions
      */
-    public function setSubmissionTimes(float $max = null, float $min = null, float $minFollowUp = null): void
+    public function setSubmissionTimes(?float $max = null, ?float $min = null, ?float $minFollowUp = null): void
     {
         // If the submission times should be unset
         if ($max === null) {
@@ -480,7 +480,7 @@ class HmacValidator extends AbstractValidator
      *
      * @return string HMAC
      */
-    protected function calculateHmac(Antibot $antibot, int &$now = null): string
+    protected function calculateHmac(Antibot $antibot, ?int &$now = null): string
     {
         $hmacParams = [$antibot->getUnique()];
         $now        = null;
@@ -526,7 +526,7 @@ class HmacValidator extends AbstractValidator
      * @param array $hmacParams HMAC parameters
      * @param int|null $now     Current timestamp
      */
-    protected function calculateRequestTimingHmac(Antibot $antibot, array &$hmacParams, int &$now = null): void
+    protected function calculateRequestTimingHmac(Antibot $antibot, array &$hmacParams, ?int &$now = null): void
     {
         // If submission time checks are enabled
         if (!empty($this->submissionTimes)) {

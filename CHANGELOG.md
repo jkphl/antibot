@@ -4,6 +4,16 @@ All Notable changes to *jkphl/antibot* will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
+## 2.2.1 - 2026-11-27
+
+### Fixed
+- PHP 8.4 and later deprecate parameters that are nullable only through their default
+  `null`. They are declared nullable now, which PHP 7.4 understands as well. The tests run
+  on PHP 7.4 and 8.5 and fail on any deprecation
+- `Antibot::armorInputs()` named a class `InputElement` in its docblock that does not exist
+  in its namespace. It names `Jkphl\Antibot\Infrastructure\Model\InputElement` now, which
+  static analysis of an application can follow
+
 ## 2.2.0 - 2026-11-22
 
 ### Added

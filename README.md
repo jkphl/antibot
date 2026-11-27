@@ -130,9 +130,9 @@ composer check-style   # PHP_CodeSniffer (PSR-12)
 composer mess          # PHPMD
 ```
 
-The same three run in the pipeline, against PHP 7.4. The code sniffer and the mess
-detector are configured to be met, not argued with: their findings are fixed, never
-excluded.
+The same three run in the pipeline, against PHP 7.4, and the tests also against PHP 8.5.
+A deprecation fails the tests. The code sniffer and the mess detector are configured to be
+met, not argued with: their findings are fixed, never excluded.
 
 ## Contributing
 

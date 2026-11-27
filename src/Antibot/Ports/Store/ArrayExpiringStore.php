@@ -69,7 +69,7 @@ class ArrayExpiringStore implements ExpiringStoreInterface
      *
      * @param ClockInterface|null $clock Clock
      */
-    public function __construct(ClockInterface $clock = null)
+    public function __construct(?ClockInterface $clock = null)
     {
         $this->clock = $clock ?: new SystemClock();
     }

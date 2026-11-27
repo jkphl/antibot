@@ -62,7 +62,7 @@ class TestClock implements ClockInterface
      *
      * @param int|null $now Initial timestamp
      */
-    public function __construct(int $now = null)
+    public function __construct(?int $now = null)
     {
         $this->now = ($now === null) ? 1700000000 : $now;
     }

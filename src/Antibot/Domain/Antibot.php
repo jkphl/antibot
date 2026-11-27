@@ -41,6 +41,7 @@ use Jkphl\Antibot\Domain\Contract\ValidatorInterface;
 use Jkphl\Antibot\Domain\Model\ValidatorChain;
 use Jkphl\Antibot\Domain\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Domain\Exceptions\RuntimeException;
+use Jkphl\Antibot\Infrastructure\Model\InputElement;
 use Jkphl\Antibot\Infrastructure\Model\ParameterScope;
 use Jkphl\Antibot\Infrastructure\Model\SystemClock;
 use Jkphl\Antibot\Ports\Contract\ClockInterface;
