@@ -41,6 +41,7 @@ use Jkphl\Antibot\Domain\Exceptions\SkippedValidationException;
 use Jkphl\Antibot\Infrastructure\Exceptions\HmacValidationException;
 use Jkphl\Antibot\Infrastructure\Factory\HmacFactory;
 use Jkphl\Antibot\Infrastructure\Model\AbstractValidator;
+use Jkphl\Antibot\Infrastructure\Model\ArmorTimestamp;
 use Jkphl\Antibot\Infrastructure\Model\InputElement;
 use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Psr\Http\Message\ServerRequestInterface;
@@ -188,25 +189,37 @@ class HmacValidator extends AbstractValidator
      * @param Antibot $antibot                Antibot instance
      *
      * @return bool
-     * @throws HmacValidationException
+     * @throws HmacValidationException If the armor is invalid, expired, stale or submitted too early
      * @throws SkippedValidationException If no Antibot data has been submitted
      */
     public function validate(ServerRequestInterface $request, Antibot $antibot): bool
     {
         $data = $antibot->getData();
 
-        // If no Antibot data has been submitted
+        // If no Antibot data has been submitted: Either none at all, or only under the signature of another session or
+        // configuration of the form
         if ($data === null) {
+            if ($antibot->hasStaleData()) {
+                throw new HmacValidationException(
+                    HmacValidationException::STALE_STR,
+                    HmacValidationException::STALE
+                );
+            }
+
             throw new SkippedValidationException(static::class);
         }
 
-        // If no HMAC has been submitted: Fail
-        if (empty($data['hmac'])) {
-            return false;
+        // If no HMAC has been submitted, or something other than a string: Fail
+        $hmac = $data['hmac'] ?? null;
+        if (!is_string($hmac) || ($hmac === '')) {
+            throw new HmacValidationException(
+                HmacValidationException::MISSING_HMAC_STR,
+                HmacValidationException::MISSING_HMAC
+            );
         }
 
         // Validate the submitted HMAC
-        return $this->validateHmac($data['hmac'], $request, $antibot);
+        return $this->validateHmac($hmac, $request, $antibot);
     }
 
     /**
@@ -255,7 +268,7 @@ class HmacValidator extends AbstractValidator
      * @param Antibot $antibot                Antibot instance
      *
      * @return bool HMAC is valid
-     * @throws HmacValidationException If the request timing is invalid
+     * @throws HmacValidationException If the HMAC or the request timing is invalid
      */
     protected function validateHmac(string $hmac, ServerRequestInterface $request, Antibot $antibot): bool
     {
@@ -281,8 +294,14 @@ class HmacValidator extends AbstractValidator
 
         // Else: Do a simple validation without request timings
         $currentHMAC = HmacFactory::createFromString(serialize($hmacParams), $antibot->getSigningKey());
+        if (!hash_equals($currentHMAC, $hmac)) {
+            throw new HmacValidationException(
+                HmacValidationException::INVALID_HMAC_STR,
+                HmacValidationException::INVALID_HMAC
+            );
+        }
 
-        return hash_equals($currentHMAC, $hmac);
+        return true;
     }
 
     /**
@@ -313,13 +332,17 @@ class HmacValidator extends AbstractValidator
     /**
      * Validate the request timing
      *
+     * A submitted timestamp is checked against the HMAC first, then against the window. Only a genuine armor can be
+     * too early or expired: a forged one with an old timestamp is just invalid, so that a caller may treat an expired
+     * armor more leniently than a forgery.
+     *
      * @param string $hmac      HMAC
      * @param Antibot $antibot  Antibot instance
      * @param array $hmacParams HMAC parameters
      *
      * @return bool Request timings were enabled and validated successfully
      *
-     * @throws HmacValidationException If the request timing is invalid
+     * @throws HmacValidationException If the HMAC or the request timing is invalid
      */
     protected function validateRequestTiming(string $hmac, Antibot $antibot, array $hmacParams): bool
     {
@@ -330,41 +353,20 @@ class HmacValidator extends AbstractValidator
 
         list($first, $min, $max) = $this->submissionTimes;
         $now       = $antibot->getClock()->now();
-        $initial   = $now - $first;
-        $data      = $antibot->getData();
-        $timestamp = empty($data['ts']) ? null : intval($data['ts']);
+        $timestamp = ArmorTimestamp::fromData($antibot->getData());
 
         // If a timestamp has been submitted, it is the only candidate worth probing:
         // Anyone able to produce a matching HMAC for a different second could have
         // submitted that second instead. Searching the window on its behalf would only
         // spend the server's time.
         if ($timestamp !== null) {
-            // If the submission arrived too early or too late
-            if ((($timestamp + $min) > $now) || (($timestamp + $max) < $now)) {
-                $antibot->getLogger()->debug(
-                    "[HMAC] Rejected submitted timestamp $timestamp (outside the " . intval($min) . '-' . intval($max) . 's window)'
-                );
+            $this->validateSubmittedTimestamp($hmac, $antibot, $hmacParams, $timestamp, [$first, $min, $max]);
 
-                throw new HmacValidationException(
-                    HmacValidationException::INVALID_REQUEST_TIMING_STR,
-                    HmacValidationException::INVALID_REQUEST_TIMING
-                );
-            }
-
-            // If the HMAC matches the submitted timestamp
-            if ($this->probeTimedHmacAsInitialAndFollowup($hmac, $antibot, $hmacParams, $timestamp, $initial)) {
-                $antibot->getLogger()->debug("[HMAC] Validated using submitted timestamp $timestamp");
-
-                return true;
-            }
-
-            throw new HmacValidationException(
-                HmacValidationException::INVALID_HMAC_STR,
-                HmacValidationException::INVALID_HMAC
-            );
+            return true;
         }
 
         // No timestamp was submitted: Probe the window, bounded
+        $initial  = $now - $first;
         $earliest = max($now - $max, $now - $min - self::MAXIMUM_TIMING_PROBES + 1);
         for ($time = $now - $min; $time >= $earliest; --$time) {
             // If the HMAC validates as initial or follow-up request
@@ -383,6 +385,61 @@ class HmacValidator extends AbstractValidator
             HmacValidationException::INVALID_REQUEST_TIMING_STR,
             HmacValidationException::INVALID_REQUEST_TIMING
         );
+    }
+
+    /**
+     * Validate a submitted timestamp: first the HMAC, then the window
+     *
+     * @param string $hmac      HMAC
+     * @param Antibot $antibot  Antibot instance
+     * @param array $hmacParams HMAC parameters
+     * @param int $timestamp    Submitted timestamp
+     * @param int[] $times      Initial minimum, follow-up minimum and maximum submission time
+     *
+     * @throws HmacValidationException If the HMAC does not match or the armor is too early or expired
+     */
+    protected function validateSubmittedTimestamp(
+        string $hmac,
+        Antibot $antibot,
+        array $hmacParams,
+        int $timestamp,
+        array $times
+    ): void {
+        list($first, $min, $max) = $times;
+        $now = $antibot->getClock()->now();
+
+        // An initial armor waits the initial minimum, a follow-up the follow-up minimum
+        $minimum = $this->probeInitialHmac($hmac, $antibot, $hmacParams, $timestamp) ? $first : null;
+        if (($minimum === null) && $this->probeFollowUpHmac($hmac, $antibot, $hmacParams, $timestamp)) {
+            $minimum = $min;
+        }
+
+        if ($minimum === null) {
+            throw new HmacValidationException(
+                HmacValidationException::INVALID_HMAC_STR,
+                HmacValidationException::INVALID_HMAC
+            );
+        }
+
+        if (($timestamp + $minimum) > $now) {
+            $antibot->getLogger()->debug("[HMAC] Refused timestamp $timestamp (sooner than " . intval($minimum) . 's)');
+
+            throw new HmacValidationException(
+                HmacValidationException::TOO_EARLY_STR,
+                HmacValidationException::TOO_EARLY
+            );
+        }
+
+        if (($timestamp + $max) < $now) {
+            $antibot->getLogger()->debug("[HMAC] Refused timestamp $timestamp (older than " . intval($max) . 's)');
+
+            throw new HmacValidationException(
+                HmacValidationException::EXPIRED_STR,
+                HmacValidationException::EXPIRED
+            );
+        }
+
+        $antibot->getLogger()->debug("[HMAC] Validated using submitted timestamp $timestamp");
     }
 
     /**

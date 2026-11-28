@@ -105,7 +105,36 @@ class HmacValidatorTest extends AbstractTestBase
         $post   = [$antibot->getParameterPrefix() => ['ts' => 1700000000]];
         $result = $antibot->validate($this->createGetRequest($post));
         $this->assertTrue($result->isFailed());
-        $this->assertFalse($result->hasErrors());
+        $this->assertSingleError(HmacValidationException::MISSING_HMAC, $result);
+    }
+
+    /**
+     * Test that values other than strings fail without erroring
+     */
+    public function testValuesOfTheWrongTypeFail(): void
+    {
+        $antibot = $this->createAntibot();
+        $antibot->addValidator($this->createTimedValidator());
+        $post   = $this->armorParams($antibot);
+        $prefix = $antibot->getParameterPrefix();
+
+        $hmac                  = $post;
+        $hmac[$prefix]['hmac'] = ['x'];
+        $result                = $antibot->validate($this->createGetRequest($hmac));
+        $this->assertSingleError(HmacValidationException::MISSING_HMAC, $result);
+
+        $timestamp                = $post;
+        $timestamp[$prefix]['ts'] = ['1'];
+        $result                   = $antibot->validate($this->createGetRequest($timestamp));
+        $this->assertSingleError(HmacValidationException::INVALID_HMAC, $result);
+
+        $timestamp[$prefix]['ts'] = '-5';
+        $result                   = $antibot->validate($this->createGetRequest($timestamp));
+        $this->assertSingleError(HmacValidationException::INVALID_HMAC, $result);
+
+        $scalar = [$prefix => 'x'];
+        $result = $antibot->validate($this->createGetRequest($scalar));
+        $this->assertTrue($result->isSkipped(), 'A value in place of the armor is no armor');
     }
 
     /**
@@ -188,7 +217,7 @@ class HmacValidatorTest extends AbstractTestBase
     public function testSubmissionBeforeMinimumTime(): void
     {
         $result = $this->submitAfter(self::MINIMUM - 1);
-        $this->assertSingleError(HmacValidationException::INVALID_REQUEST_TIMING, $result);
+        $this->assertSingleError(HmacValidationException::TOO_EARLY, $result);
     }
 
     /**
@@ -205,7 +234,56 @@ class HmacValidatorTest extends AbstractTestBase
     public function testSubmissionAfterMaximumTime(): void
     {
         $result = $this->submitAfter(self::MAXIMUM + 1);
-        $this->assertSingleError(HmacValidationException::INVALID_REQUEST_TIMING, $result);
+        $this->assertSingleError(HmacValidationException::EXPIRED, $result);
+    }
+
+    /**
+     * Test that only a genuine armor counts as expired or too early: a forgery with an old or young timestamp is invalid
+     */
+    public function testForgedTimestampOutsideTheWindowIsInvalid(): void
+    {
+        foreach ([self::MAXIMUM + 5, 0] as $seconds) {
+            $clock   = new TestClock();
+            $antibot = $this->createAntibot(null, $clock);
+            $antibot->addValidator($this->createTimedValidator());
+
+            $post   = $this->armorParams($antibot);
+            $prefix = $antibot->getParameterPrefix();
+            $clock->advance(self::MAXIMUM + 1);
+            $post[$prefix]['ts'] = strval($clock->now() - $seconds);
+
+            $result = $antibot->validate($this->createGetRequest($post));
+            $this->assertSingleError(HmacValidationException::INVALID_HMAC, $result);
+        }
+    }
+
+    /**
+     * Test that a follow-up armor expires as well
+     */
+    public function testFollowUpArmorExpires(): void
+    {
+        $clock         = new TestClock();
+        $antibot       = $this->createAntibot(null, $clock);
+        $hmacValidator = new HmacValidator();
+        $hmacValidator->setSubmissionTimes(self::MAXIMUM, self::MINIMUM, 2);
+        $antibot->addValidator($hmacValidator);
+
+        $post = $this->armorParams($antibot);
+        $clock->advance(self::MINIMUM);
+        $request  = $this->createGetRequest($post);
+        $followUp = $this->armorParams($antibot, $request);
+
+        $clock->advance(1);
+        $this->assertSingleError(
+            HmacValidationException::TOO_EARLY,
+            $antibot->validate($this->createGetRequest($followUp))
+        );
+
+        $clock->advance(self::MAXIMUM);
+        $this->assertSingleError(
+            HmacValidationException::EXPIRED,
+            $antibot->validate($this->createGetRequest($followUp))
+        );
     }
 
     /**

@@ -94,16 +94,30 @@ class ParameterScope
      * @param array $data           Source data
      * @param string $parameterPrefix Antibot parameter prefix
      *
-     * @return array|null Scoped data (NULL if the scope is absent)
+     * @return array|null Scoped data (NULL if the scope is absent or no list of parameters)
      */
     public function extract(array $data, string $parameterPrefix): ?array
     {
-        foreach (array_merge($this->nodes, [$parameterPrefix]) as $node) {
-            if (!isset($data[$node])) {
+        $scoped = $this->extractScope($data);
+        $data   = ($scoped === null) ? null : ($scoped[$parameterPrefix] ?? null);
+
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * Extract the parameters within the scope, around the Antibot parameters
+     *
+     * @param array $data Source data
+     *
+     * @return array|null Parameters within the scope (NULL if the scope is absent or no list of parameters)
+     */
+    public function extractScope(array $data): ?array
+    {
+        foreach ($this->nodes as $node) {
+            $data = $data[$node] ?? null;
+            if (!is_array($data)) {
                 return null;
             }
-
-            $data = $data[$node];
         }
 
         return $data;

@@ -126,7 +126,12 @@ class ValidatorChain
     ): ValidationResultInterface {
         foreach ($this->validators as $validator) {
             try {
+                // Every refusal carries a reason, so that a caller can tell what failed besides
                 if (!$validator->validate($request, $antibot)) {
+                    $result->addError(new ErrorException(
+                        sprintf(ErrorException::REFUSED_STR, get_class($validator)),
+                        ErrorException::REFUSED
+                    ));
                     $result->setValid(false);
                 }
 

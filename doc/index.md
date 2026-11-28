@@ -222,18 +222,38 @@ $result = $antibot->validate($request);
 |---|---|
 | `isValid()` | The submission passed. **False** for a skipped one as well. |
 | `isFailed()` | A validator actively refused the submission |
-| `isSkipped()` | No Antibot data was submitted at all |
+| `isSkipped()` | No Antibot data was submitted at all, under any signature of the form |
 | `isWhitelisted()` / `getWhitelists()` | A whitelist ended the chain |
 | `isBlacklisted()` / `getBlacklists()` | A blacklist, ban or duplicate matched |
-| `hasErrors()` / `getErrors()` | The exceptions raised, in order |
+| `hasErrors()` / `getErrors()` | The exceptions raised, in order; every refusal carries one |
 
 The distinction between *failed* and *skipped* matters. A request that carries no armor
 is skipped, and treating that as a pass would let every unarmored submission through.
 Accept a submission only on `isValid()`.
 
-Error codes identify the reason: `HmacValidationException::INVALID_REQUEST_TIMING`,
+Error codes identify the reason: `HmacValidationException::EXPIRED`,
 `ContentValidationException::TOO_FEW_WORDS` and so on. They are what a user-facing
-message, or a ban decision, should be built on.
+message, or a ban decision, should be built on. A validator that refuses without an
+exception of its own leaves an `ErrorException::REFUSED` naming its class, so a caller can
+always tell what failed besides the reason it is looking at.
+
+The `HmacValidator` tells apart what a person may run into from what only a forgery
+produces:
+
+| Code | Meaning |
+|---|---|
+| `EXPIRED` | A genuine armor, submitted after the maximum time; someone took long |
+| `TOO_EARLY` | A genuine armor, submitted before the minimum time |
+| `STALE` | Armor of this form under another signature: the session started or changed while the form was open, or its configuration or the secret did |
+| `MISSING_HMAC` | The armor carries no HMAC, or no string |
+| `INVALID_HMAC` | The HMAC does not match its timestamp, or the timestamp is no number |
+| `INVALID_REQUEST_TIMING` | No timestamp was submitted, and probing the window found none |
+
+The signature is checked before the window, so only a genuine armor can be expired or too
+early. An application can therefore let a person send an expired form again, with what
+they entered and a fresh armor, without letting a forgery escape a ban. A stale armor
+cannot be verified, as it was signed with another key; it deserves the same treatment as
+a submission without any armor.
 
 ## Blocking and bans
 

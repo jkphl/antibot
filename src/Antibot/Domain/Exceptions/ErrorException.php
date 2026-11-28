@@ -46,4 +46,16 @@ use Jkphl\Antibot\Domain\Contract\AntibotException;
  */
 class ErrorException extends \ErrorException implements AntibotException
 {
+    /**
+     * A validator refused the request without naming a reason
+     *
+     * @var string
+     */
+    const REFUSED_STR = '%s refused the request';
+    /**
+     * A validator refused the request without naming a reason
+     *
+     * @var int
+     */
+    const REFUSED = 1795880344;
 }

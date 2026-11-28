@@ -94,4 +94,52 @@ class HmacValidationException extends ErrorException
      * @var int
      */
     const INVALID_HMAC = 1788177031;
+    /**
+     * Genuine armor submitted before its minimum time
+     *
+     * @var string
+     */
+    const TOO_EARLY_STR = 'The form was submitted before its minimum time';
+    /**
+     * Genuine armor submitted before its minimum time
+     *
+     * @var int
+     */
+    const TOO_EARLY = 1795880340;
+    /**
+     * Genuine armor submitted after its maximum time
+     *
+     * @var string
+     */
+    const EXPIRED_STR = 'The armor of this form has expired';
+    /**
+     * Genuine armor submitted after its maximum time
+     *
+     * @var int
+     */
+    const EXPIRED = 1795880341;
+    /**
+     * Armor of the same form under another signature
+     *
+     * @var string
+     */
+    const STALE_STR = 'The armor belongs to another session or configuration of this form';
+    /**
+     * Armor of the same form under another signature
+     *
+     * @var int
+     */
+    const STALE = 1795880342;
+    /**
+     * Armor without an HMAC
+     *
+     * @var string
+     */
+    const MISSING_HMAC_STR = 'The armor carries no HMAC';
+    /**
+     * Armor without an HMAC
+     *
+     * @var int
+     */
+    const MISSING_HMAC = 1795880343;
 }

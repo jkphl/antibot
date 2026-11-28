@@ -291,7 +291,7 @@ class AntibotTest extends AbstractTestBase
         $result = $antibot->validateRequest($this->createGetRequest(), new ValidationResult());
         $this->assertFalse($result->isValid());
         $this->assertTrue($result->isFailed());
-        $this->assertFalse($result->hasErrors());
+        $this->assertSingleError(ErrorException::REFUSED, $result);
     }
 
     /**

@@ -4,6 +4,30 @@ All Notable changes to *jkphl/antibot* will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
+## Unreleased
+
+### Changed
+- **Breaking:** A validator that refuses a request by returning `false` leaves an
+  `ErrorException::REFUSED` naming its class. Every refusal carries a reason, so that a
+  caller can tell whether anything failed besides the reason it is looking at
+- **Breaking:** The `HmacValidator` checks a submitted timestamp against the HMAC before
+  the window. A genuine armor submitted too late fails with the new code `EXPIRED`, one
+  submitted too early with `TOO_EARLY`; `INVALID_REQUEST_TIMING` remains for a submission
+  without a timestamp. A forgery with a timestamp outside the window fails with
+  `INVALID_HMAC`, so that only a genuine armor can count as expired
+- **Breaking:** A submission that carries armor of the same form under another signature
+  only, issued in another session or before the configuration or the secret changed, fails
+  with `HmacValidationException::STALE` instead of being skipped. `Antibot::hasStaleData()`
+  tells it
+- **Breaking:** An armor without an HMAC fails with `MISSING_HMAC` instead of without a reason
+
+### Fixed
+- An HMAC that is no string ended the validation with a `TypeError`, and a value in place
+  of the Antibot parameters made `ParameterScope::extract()` return a string from a method
+  declared to return an array. An HMAC of the wrong type fails with `MISSING_HMAC`, a
+  timestamp that is no number of seconds with `INVALID_HMAC`, and a value in place of the
+  parameters counts as no armor
+
 ## 2.2.1 - 2026-11-27
 
 ### Fixed

@@ -111,7 +111,7 @@ class ArmorSecurityTest extends AbstractTestBase
 
         $result = $antibot->validate($this->createGetRequest($post));
         $this->assertTrue($result->isFailed());
-        $this->assertFalse($result->hasErrors());
+        $this->assertSingleError(HmacValidationException::MISSING_HMAC, $result);
     }
 
     /**
@@ -140,7 +140,8 @@ class ArmorSecurityTest extends AbstractTestBase
         $result = $this->validateWith('session-two', 'contact', '', $armor);
 
         $this->assertFalse($result->isValid());
-        $this->assertTrue($result->isSkipped(), 'The armor must not even be found in another session');
+        $this->assertFalse($result->isSkipped(), 'The armor of another session is stale, not missing');
+        $this->assertSingleError(HmacValidationException::STALE, $result);
     }
 
     /**
@@ -164,7 +165,7 @@ class ArmorSecurityTest extends AbstractTestBase
         $result = $this->validateWith('session-one', 'contact', 'new-secret', $armor);
 
         $this->assertFalse($result->isValid());
-        $this->assertTrue($result->isSkipped());
+        $this->assertSingleError(HmacValidationException::STALE, $result);
     }
 
     /**

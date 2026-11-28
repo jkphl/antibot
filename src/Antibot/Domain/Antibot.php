@@ -95,6 +95,12 @@ class Antibot implements LoggerAwareInterface
      */
     protected $data = null;
     /**
+     * Whether the request carries data of this form under another signature
+     *
+     * @var bool
+     */
+    protected $stale = false;
+    /**
      * Validator chain
      *
      * @var ValidatorChain
@@ -350,6 +356,22 @@ class Antibot implements LoggerAwareInterface
     }
 
     /**
+     * Return whether the request carries data of this form under another signature only
+     *
+     * Such data belongs to an armor issued in another session or under another configuration of the form; it cannot
+     * be validated, but tells a visitor whose form went stale from a request without any armor.
+     *
+     * @return bool Stale data
+     * @throws RuntimeException If Antibot needs to be initialized
+     */
+    public function hasStaleData(): bool
+    {
+        $this->checkInitialized();
+
+        return $this->stale;
+    }
+
+    /**
      * Return the parameter prefix
      *
      * @return string Parameter prefix
@@ -451,7 +473,38 @@ class Antibot implements LoggerAwareInterface
         $post   = ($this->sources & self::SOURCE_POST)
             ? $this->scope->extract((array)$request->getParsedBody(), $prefix) : null;
 
-        $this->data = (($get !== null) || ($post !== null)) ? array_merge((array)$get, (array)$post) : null;
+        $this->data  = (($get !== null) || ($post !== null)) ? array_merge((array)$get, (array)$post) : null;
+        $this->stale = ($this->data === null) && (
+            (($this->sources & self::SOURCE_GET) && $this->hasForeignSignature($request->getQueryParams() ?? []))
+            || (($this->sources & self::SOURCE_POST) && $this->hasForeignSignature((array)$request->getParsedBody()))
+        );
+    }
+
+    /**
+     * Whether parameters carry data of this form under a signature other than the current one
+     *
+     * The signature depends on the session, the secret and the validators. A visitor whose session started or changed
+     * while the form was open, or who loaded it before its configuration changed, sends it under the old signature.
+     *
+     * @param array $params Parameters
+     *
+     * @return bool
+     */
+    protected function hasForeignSignature(array $params): bool
+    {
+        $scoped = $this->scope->extractScope($params);
+        if ($scoped === null) {
+            return false;
+        }
+
+        $pattern = '/^' . preg_quote($this->prefix, '/') . '_[0-9a-f]{40}$/D';
+        foreach ($scoped as $name => $data) {
+            if (is_array($data) && ($name !== $this->parameterPrefix) && preg_match($pattern, strval($name))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
