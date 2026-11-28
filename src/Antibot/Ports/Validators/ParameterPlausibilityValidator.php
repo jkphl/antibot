@@ -122,13 +122,13 @@ class ParameterPlausibilityValidator extends AbstractParameterValidator
      * @param array[] $rules Rules, indexed by parameter address
      * @param string $source Parameter source
      *
-     * @throws InvalidArgumentException If a rule is unknown
+     * @throws InvalidArgumentException If a rule is unknown or its limit invalid
      */
     public function __construct(array $rules, string $source = self::BOTH)
     {
         $this->source = $source;
         foreach ($rules as $parameter => $parameterRules) {
-            $this->rules[$parameter] = $this->sanitizeRules((array)$parameterRules);
+            $this->rules[$parameter] = $this->sanitizeRules(strval($parameter), (array)$parameterRules);
             $this->paths[$parameter] = new ParameterPath($parameter);
         }
     }
@@ -136,12 +136,16 @@ class ParameterPlausibilityValidator extends AbstractParameterValidator
     /**
      * Sanitize a set of rules
      *
-     * @param array $rules Rules
+     * A limit is a whole number of words or characters, 0 or more, given as an integer or a string of digits. A
+     * minimum must not exceed the maximum of the same kind.
+     *
+     * @param string $parameter Parameter
+     * @param array $rules      Rules
      *
      * @return int[] Sanitized rules
-     * @throws InvalidArgumentException If a rule is unknown
+     * @throws InvalidArgumentException If a rule is unknown or its limit invalid
      */
-    protected function sanitizeRules(array $rules): array
+    protected function sanitizeRules(string $parameter, array $rules): array
     {
         $sanitized = [];
         foreach ($rules as $rule => $value) {
@@ -152,10 +156,42 @@ class ParameterPlausibilityValidator extends AbstractParameterValidator
                 );
             }
 
-            $sanitized[$rule] = max(0, intval($value));
+            if ((!is_int($value) && !is_string($value)) || !ctype_digit(strval($value))) {
+                $this->throwInvalidLimit($value, $parameter, 'no whole number of 0 or more');
+            }
+
+            $sanitized[$rule] = intval($value);
+        }
+
+        foreach ([[self::MIN_WORDS, self::MAX_WORDS], [self::MIN_LENGTH, self::MAX_LENGTH]] as list($min, $max)) {
+            if (isset($sanitized[$min], $sanitized[$max]) && ($sanitized[$min] > $sanitized[$max])) {
+                $this->throwInvalidLimit($sanitized[$min], $parameter, $min . ' exceeds ' . $max);
+            }
         }
 
         return $sanitized;
+    }
+
+    /**
+     * Throw for an invalid limit
+     *
+     * @param mixed $value      Limit
+     * @param string $parameter Parameter
+     * @param string $problem   Problem
+     *
+     * @throws InvalidArgumentException Always
+     */
+    protected function throwInvalidLimit($value, string $parameter, string $problem): void
+    {
+        throw new InvalidArgumentException(
+            sprintf(
+                InvalidArgumentException::INVALID_LIMIT_STR,
+                is_scalar($value) ? '"' . $value . '"' : gettype($value),
+                $parameter,
+                $problem
+            ),
+            InvalidArgumentException::INVALID_LIMIT
+        );
     }
 
     /**

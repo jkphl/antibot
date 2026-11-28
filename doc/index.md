@@ -112,8 +112,10 @@ $hmac->setMethodVector(HmacValidator::METHOD_GET, HmacValidator::METHOD_POST);
 $hmac->setSubmissionTimes(3600, 3, 1); // maximum, minimum, minimum for follow-ups
 ```
 
-`setSubmissionTimes()` clamps its arguments: the minimum never falls below three
-seconds, the follow-up minimum never below one, the maximum never above an hour.
+`setSubmissionTimes()` takes whole seconds and refuses what it cannot honour with an
+`InvalidArgumentException::INVALID_SUBMISSION_TIMES`: a minimum below three seconds, a
+follow-up minimum below one, a maximum above an hour or below either minimum. It used to
+clamp them, so that a maximum of 7200 silently meant 3600.
 
 ### HoneypotValidator (50)
 
@@ -139,6 +141,9 @@ new ParameterPlausibilityValidator([
 
 Rules: `minWords`, `maxWords`, `minLength`, `maxLength`. Words are runs of letters,
 digits and marks, so `!!! ??? ...` counts as none. Lengths are characters, not bytes.
+A limit is a whole number of 0 or more, as an integer or a string of digits; anything
+else, and a minimum above its maximum, throws an `InvalidArgumentException::INVALID_LIMIT`.
+A maximum of 0 means what it says: nothing may be entered.
 
 Absent and empty fields are passed over — whether a field must be filled in at all is
 the surrounding form's business.

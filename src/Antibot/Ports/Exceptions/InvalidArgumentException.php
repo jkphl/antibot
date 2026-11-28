@@ -116,4 +116,28 @@ class InvalidArgumentException extends \Jkphl\Antibot\Domain\Exceptions\InvalidA
      * @var int
      */
     const INVALID_RULE = 1788177002;
+    /**
+     * Invalid submission times
+     *
+     * @var string
+     */
+    const INVALID_SUBMISSION_TIMES_STR = 'Invalid submission times: %s';
+    /**
+     * Invalid submission times
+     *
+     * @var int
+     */
+    const INVALID_SUBMISSION_TIMES = 1795880346;
+    /**
+     * Invalid limit
+     *
+     * @var string
+     */
+    const INVALID_LIMIT_STR = 'Invalid limit %s for "%s": %s';
+    /**
+     * Invalid limit
+     *
+     * @var int
+     */
+    const INVALID_LIMIT = 1795880347;
 }

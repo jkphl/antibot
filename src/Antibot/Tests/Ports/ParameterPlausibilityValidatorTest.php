@@ -185,4 +185,31 @@ class ParameterPlausibilityValidatorTest extends AbstractTestBase
 
         return $antibot->validate($this->createPostRequest(['message' => $message]));
     }
+
+    /**
+     * Test that a limit that is no whole number, or a minimum above its maximum, is refused instead of read as 0
+     */
+    public function testInvalidLimits(): void
+    {
+        foreach ([null, '', 'unlimited', '5k', '5.000', -1, 2.5, ['5']] as $limit) {
+            $this->assertThrows(
+                InvalidArgumentException::class,
+                InvalidArgumentException::INVALID_LIMIT,
+                function () use ($limit) {
+                    new ParameterPlausibilityValidator(['message' => ['maxLength' => $limit]]);
+                }
+            );
+        }
+
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_LIMIT,
+            function () {
+                new ParameterPlausibilityValidator(['message' => ['minWords' => 5, 'maxWords' => 2]]);
+            }
+        );
+
+        new ParameterPlausibilityValidator(['message' => ['minLength' => '0', 'maxLength' => 0]]);
+        $this->addToAssertionCount(1);
+    }
 }

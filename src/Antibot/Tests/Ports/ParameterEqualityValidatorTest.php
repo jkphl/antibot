@@ -38,6 +38,7 @@ namespace Jkphl\Antibot\Tests\Ports;
 
 use Jkphl\Antibot\Infrastructure\Exceptions\ContentValidationException;
 use Jkphl\Antibot\Ports\Validators\ParameterEqualityValidator;
+use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Tests\AbstractTestBase;
 
 /**
@@ -132,5 +133,19 @@ class ParameterEqualityValidatorTest extends AbstractTestBase
         $antibot->addValidator(new ParameterEqualityValidator(self::PARAMETERS));
 
         return $antibot->validate($this->createPostRequest($params));
+    }
+
+    /**
+     * Test that a tolerance below 1 is refused instead of read as 1
+     */
+    public function testToleranceBelowOne(): void
+    {
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_LIMIT,
+            function () {
+                new ParameterEqualityValidator(self::PARAMETERS, 0);
+            }
+        );
     }
 }

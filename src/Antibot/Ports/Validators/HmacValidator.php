@@ -43,6 +43,7 @@ use Jkphl\Antibot\Infrastructure\Factory\HmacFactory;
 use Jkphl\Antibot\Infrastructure\Model\AbstractValidator;
 use Jkphl\Antibot\Infrastructure\Model\ArmorTimestamp;
 use Jkphl\Antibot\Infrastructure\Model\InputElement;
+use Jkphl\Antibot\Infrastructure\Model\SubmissionTimes;
 use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -160,11 +161,16 @@ class HmacValidator extends AbstractValidator
     }
 
     /**
-     * Sanitize and set the submission times
+     * Validate and set the submission times
      *
-     * @param float $max              Maximum submission time
-     * @param float $min              Minimum submission time
-     * @param float|null $minFollowUp Minimum submission time for follow-up submissions
+     * The times are whole seconds. The minimum is at least MINIMUM_SUBMISSION, the minimum for follow-ups at least
+     * MINIMUM_FOLLOWUP_SUBMISSION, and the maximum at most MAXIMUM_SUBMISSION and no less than either minimum.
+     *
+     * @param float|null $max         Maximum submission time (NULL to disable the timing checks)
+     * @param float|null $min         Minimum submission time (NULL for MINIMUM_SUBMISSION)
+     * @param float|null $minFollowUp Minimum submission time for follow-up submissions (NULL for the minimum)
+     *
+     * @throws InvalidArgumentException If a time is no whole number of seconds or out of bounds
      */
     public function setSubmissionTimes(?float $max = null, ?float $min = null, ?float $minFollowUp = null): void
     {
@@ -175,11 +181,10 @@ class HmacValidator extends AbstractValidator
             return;
         }
 
-        $max                   = min(floatval($max), static::MAXIMUM_SUBMISSION);
-        $min                   = max(floatval($min), static::MINIMUM_SUBMISSION);
-        $minFollowUp           = ($minFollowUp === null)
-            ? $min : max(floatval($minFollowUp), static::MINIMUM_FOLLOWUP_SUBMISSION);
-        $this->submissionTimes = [$min, $minFollowUp, $max];
+        $this->submissionTimes = SubmissionTimes::validate(
+            [$min, $minFollowUp, $max],
+            [static::MINIMUM_SUBMISSION, static::MINIMUM_FOLLOWUP_SUBMISSION, static::MAXIMUM_SUBMISSION]
+        );
     }
 
     /**

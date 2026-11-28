@@ -79,13 +79,22 @@ class ParameterEqualityValidator extends AbstractParameterValidator
      * Constructor
      *
      * @param array $parameters Parameter addresses to compare
-     * @param int $tolerance    Number of parameters that may share a value
+     * @param int $tolerance    Number of parameters that may share a value, at least 1
      * @param string $source    Parameter source
+     *
+     * @throws InvalidArgumentException If the tolerance is less than 1
      */
     public function __construct(array $parameters, int $tolerance = 1, string $source = self::BOTH)
     {
         $this->paths     = self::toPaths($parameters);
-        $this->tolerance = max(1, $tolerance);
+        if ($tolerance < 1) {
+            throw new InvalidArgumentException(
+                sprintf(InvalidArgumentException::INVALID_LIMIT_STR, $tolerance, 'tolerance', 'at least 1'),
+                InvalidArgumentException::INVALID_LIMIT
+            );
+        }
+
+        $this->tolerance = $tolerance;
         $this->source    = $source;
     }
 

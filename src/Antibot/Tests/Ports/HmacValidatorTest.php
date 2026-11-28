@@ -39,6 +39,7 @@ namespace Jkphl\Antibot\Tests\Ports;
 use Jkphl\Antibot\Infrastructure\Exceptions\HmacValidationException;
 use Jkphl\Antibot\Ports\Antibot;
 use Jkphl\Antibot\Ports\Validators\HmacValidator;
+use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Tests\AbstractTestBase;
 use Jkphl\Antibot\Tests\Model\TestClock;
 
@@ -375,5 +376,36 @@ class HmacValidatorTest extends AbstractTestBase
         $clock->advance($seconds);
 
         return $antibot->validate($this->createGetRequest($post));
+    }
+
+    /**
+     * Test that invalid submission times are refused instead of clamped
+     */
+    public function testInvalidSubmissionTimes(): void
+    {
+        $invalid = [
+            'a maximum of 0'           => [0, null, null],
+            'a maximum beyond an hour' => [HmacValidator::MAXIMUM_SUBMISSION + 1, null, null],
+            'a minimum below 3s'       => [self::MAXIMUM, HmacValidator::MINIMUM_SUBMISSION - 1, null],
+            'a follow-up below 1s'     => [self::MAXIMUM, self::MINIMUM, 0],
+            'fractions'                => [self::MAXIMUM, 3.5, null],
+            'a maximum below the minimum' => [self::MINIMUM - 1, self::MINIMUM, null],
+        ];
+        foreach ($invalid as list($max, $min, $followUp)) {
+            $this->assertThrows(
+                InvalidArgumentException::class,
+                InvalidArgumentException::INVALID_SUBMISSION_TIMES,
+                function () use ($max, $min, $followUp) {
+                    (new HmacValidator())->setSubmissionTimes($max, $min, $followUp);
+                }
+            );
+        }
+
+        (new HmacValidator())->setSubmissionTimes(
+            HmacValidator::MAXIMUM_SUBMISSION,
+            HmacValidator::MINIMUM_SUBMISSION,
+            HmacValidator::MINIMUM_FOLLOWUP_SUBMISSION
+        );
+        $this->addToAssertionCount(1);
     }
 }

@@ -38,6 +38,7 @@ namespace Jkphl\Antibot\Tests\Ports;
 
 use Jkphl\Antibot\Infrastructure\Exceptions\ContentValidationException;
 use Jkphl\Antibot\Ports\Validators\ParameterLinkValidator;
+use Jkphl\Antibot\Ports\Exceptions\InvalidArgumentException;
 use Jkphl\Antibot\Tests\AbstractTestBase;
 
 /**
@@ -106,5 +107,19 @@ class ParameterLinkValidatorTest extends AbstractTestBase
         $antibot->addValidator(new ParameterLinkValidator(['message'], $maximum));
 
         return $antibot->validate($this->createPostRequest(['message' => $message]));
+    }
+
+    /**
+     * Test that a negative maximum is refused instead of read as 0
+     */
+    public function testNegativeMaximum(): void
+    {
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            InvalidArgumentException::INVALID_LIMIT,
+            function () {
+                new ParameterLinkValidator(['message'], -1);
+            }
+        );
     }
 }

@@ -25,6 +25,15 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `isBlacklisted()` means a ban or blacklist again, and a caller can tell a person who
   sent a form twice from content that failed besides
 
+- **Breaking:** Settings out of bounds throw an `InvalidArgumentException` instead of being
+  clamped or cast. `HmacValidator::setSubmissionTimes()` refuses times that are no whole
+  seconds, a minimum below `MINIMUM_SUBMISSION`, a follow-up minimum below
+  `MINIMUM_FOLLOWUP_SUBMISSION`, and a maximum above `MAXIMUM_SUBMISSION` or below either
+  minimum (`INVALID_SUBMISSION_TIMES`). The plausibility validator refuses limits that are
+  no whole number of 0 or more, such as `''`, `null` or `'5k'`, which it read as 0 and
+  thereby refused everything, and a minimum above its maximum; the link validator a
+  negative maximum, the equality validator a tolerance below 1 (`INVALID_LIMIT`)
+
 ### Fixed
 - An HMAC that is no string ended the validation with a `TypeError`, and a value in place
   of the Antibot parameters made `ParameterScope::extract()` return a string from a method

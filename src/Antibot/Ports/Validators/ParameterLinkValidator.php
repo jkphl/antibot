@@ -81,13 +81,22 @@ class ParameterLinkValidator extends AbstractParameterValidator
      * Constructor
      *
      * @param array $parameters Parameter addresses
-     * @param int $maximum      Maximum number of hyperlinks per parameter
+     * @param int $maximum      Maximum number of hyperlinks per parameter, 0 for none
      * @param string $source    Parameter source
+     *
+     * @throws InvalidArgumentException If the maximum is negative
      */
     public function __construct(array $parameters, int $maximum = 1, string $source = self::BOTH)
     {
         $this->paths   = self::toPaths($parameters);
-        $this->maximum = max(0, $maximum);
+        if ($maximum < 0) {
+            throw new InvalidArgumentException(
+                sprintf(InvalidArgumentException::INVALID_LIMIT_STR, $maximum, 'maximum', 'no negative number'),
+                InvalidArgumentException::INVALID_LIMIT
+            );
+        }
+
+        $this->maximum = $maximum;
         $this->source  = $source;
     }
 
