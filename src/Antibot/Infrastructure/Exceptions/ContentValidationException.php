@@ -132,4 +132,16 @@ class ContentValidationException extends ErrorException
      * @var int
      */
     const STOPWORD = 1788177016;
+    /**
+     * Content accepted before
+     *
+     * @var string
+     */
+    const REPEATED_CONTENT_STR = 'The content was accepted before';
+    /**
+     * Content accepted before
+     *
+     * @var int
+     */
+    const REPEATED_CONTENT = 1795880345;
 }

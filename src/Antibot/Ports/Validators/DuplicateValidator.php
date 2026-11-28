@@ -37,7 +37,7 @@
 namespace Jkphl\Antibot\Ports\Validators;
 
 use Jkphl\Antibot\Domain\Antibot;
-use Jkphl\Antibot\Domain\Exceptions\BlacklistValidationException;
+use Jkphl\Antibot\Infrastructure\Exceptions\ContentValidationException;
 use Jkphl\Antibot\Infrastructure\Model\OpaqueDependencySerialization;
 use Jkphl\Antibot\Infrastructure\Model\Text;
 use Jkphl\Antibot\Infrastructure\Validators\AbstractParameterValidator;
@@ -134,7 +134,7 @@ class DuplicateValidator extends AbstractParameterValidator
      * @param Antibot $antibot                Antibot instance
      *
      * @return bool Success
-     * @throws BlacklistValidationException If the content has been seen before
+     * @throws ContentValidationException If the content has been accepted before
      * @throws InvalidArgumentException If the parameter source is invalid
      */
     public function validate(ServerRequestInterface $request, Antibot $antibot): bool
@@ -149,7 +149,10 @@ class DuplicateValidator extends AbstractParameterValidator
         if ($this->store->has($fingerprint)) {
             $antibot->getLogger()->debug('[DUPL] Refused repeated content ' . $fingerprint);
 
-            throw new BlacklistValidationException($fingerprint);
+            throw new ContentValidationException(
+                ContentValidationException::REPEATED_CONTENT_STR,
+                ContentValidationException::REPEATED_CONTENT
+            );
         }
 
         return true;

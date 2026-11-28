@@ -20,6 +20,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   with `HmacValidationException::STALE` instead of being skipped. `Antibot::hasStaleData()`
   tells it
 - **Breaking:** An armor without an HMAC fails with `MISSING_HMAC` instead of without a reason
+- **Breaking:** Repeated content fails with `ContentValidationException::REPEATED_CONTENT`
+  instead of a `BlacklistValidationException`. It no longer counts as a blacklist hit, so
+  `isBlacklisted()` means a ban or blacklist again, and a caller can tell a person who
+  sent a form twice from content that failed besides
 
 ### Fixed
 - An HMAC that is no string ended the validation with a `TypeError`, and a value in place

@@ -36,6 +36,9 @@
 
 namespace Jkphl\Antibot\Tests\Ports;
 
+use Jkphl\Antibot\Domain\Contract\ValidatorInterface;
+use Jkphl\Antibot\Domain\Exceptions\ErrorException;
+use Jkphl\Antibot\Infrastructure\Exceptions\ContentValidationException;
 use Jkphl\Antibot\Ports\Store\ArrayExpiringStore;
 use Jkphl\Antibot\Ports\Validators\DuplicateValidator;
 use Jkphl\Antibot\Tests\AbstractTestBase;
@@ -99,7 +102,31 @@ class DuplicateValidatorTest extends AbstractTestBase
 
         $result = $antibot->validate($request);
         $this->assertFalse($result->isValid());
-        $this->assertTrue($result->isBlacklisted());
+        $this->assertFalse($result->isBlacklisted(), 'A repetition is no ban');
+        $this->assertSingleError(ContentValidationException::REPEATED_CONTENT, $result);
+    }
+
+    /**
+     * Test that a repetition leaves the reasons of other refusals in place
+     */
+    public function testRepetitionLeavesOtherReasons(): void
+    {
+        $store     = new ArrayExpiringStore(new TestClock());
+        $validator = new DuplicateValidator($store, self::PARAMETERS);
+        $refusing  = $this->createMock(ValidatorInterface::class);
+        $refusing->method('validate')->willReturn(false);
+        $antibot = $this->createAntibot();
+        $antibot->addValidator($validator);
+        $antibot->addValidator($refusing);
+
+        $request = $this->createPostRequest(['subject' => 'Quote', 'message' => 'Please call me back']);
+        $store->remember($validator->getFingerprint($request), 86400);
+
+        $codes = array_map(function (\Throwable $error): int {
+            return $error->getCode();
+        }, $antibot->validate($request)->getErrors());
+        sort($codes);
+        $this->assertSame([ErrorException::REFUSED, ContentValidationException::REPEATED_CONTENT], $codes);
     }
 
     /**

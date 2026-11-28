@@ -224,7 +224,7 @@ $result = $antibot->validate($request);
 | `isFailed()` | A validator actively refused the submission |
 | `isSkipped()` | No Antibot data was submitted at all, under any signature of the form |
 | `isWhitelisted()` / `getWhitelists()` | A whitelist ended the chain |
-| `isBlacklisted()` / `getBlacklists()` | A blacklist, ban or duplicate matched |
+| `isBlacklisted()` / `getBlacklists()` | A blacklist or ban matched |
 | `hasErrors()` / `getErrors()` | The exceptions raised, in order; every refusal carries one |
 
 The distinction between *failed* and *skipped* matters. A request that carries no armor
@@ -292,6 +292,11 @@ if ($result->isValid()) {
 
 Recording on every validation would be a trap: a multi-page form validates once per
 step, and the second step would arrive as a duplicate of the first.
+
+Repeated content fails with `ContentValidationException::REPEATED_CONTENT`, not as a
+blacklist hit: it may come from a person who sent the form twice, and deserves an answer
+such as "this has reached us already" rather than a ban. Whether it was the only reason is
+up to the other errors of the result.
 
 Implement `ExpiringStoreInterface` against whatever storage the application already has:
 
