@@ -263,7 +263,8 @@ The signature is checked before the window, so only a genuine armor can be expir
 early. An application can therefore let a person send an expired form again, with what
 they entered and a fresh armor, without letting a forgery escape a ban. A stale armor
 cannot be verified, as it was signed with another key; it deserves the same treatment as
-a submission without any armor.
+a submission without any armor. The armor handed out along with an expired or stale
+submission is a follow-up, so the form may come back after the follow-up minimum.
 
 ## Blocking and bans
 

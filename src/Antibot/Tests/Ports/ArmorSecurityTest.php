@@ -145,6 +145,26 @@ class ArmorSecurityTest extends AbstractTestBase
     }
 
     /**
+     * Test that the armor handed out with a stale submission is a follow-up
+     *
+     * A visitor whose session changed sends the form again from the page that refused it, often at once; an initial
+     * armor would refuse that as too early.
+     */
+    public function testStaleSubmissionGetsAFollowUpArmor(): void
+    {
+        $clock   = new TestClock();
+        $stale   = $this->armorOf('session-one', 'contact', '');
+        $request = $this->createGetRequest($stale);
+        $antibot = $this->createTimedAntibot('session-two', $clock);
+        $this->assertSingleError(HmacValidationException::STALE, $antibot->validate($request));
+        $armor = $this->armorParams($antibot, $request);
+
+        $clock->advance(2);
+        $result = $this->createTimedAntibot('session-two', $clock)->validate($this->createGetRequest($armor));
+        $this->assertTrue($result->isValid(), 'The follow-up minimum applies, not the initial one');
+    }
+
+    /**
      * Test that an armor is worthless in a different form
      */
     public function testArmorIsBoundToTheForm(): void
@@ -243,6 +263,24 @@ class ArmorSecurityTest extends AbstractTestBase
         $antibot = $this->createConfiguredAntibot($session, $prefix, $secret);
 
         return $antibot->validate($this->createGetRequest($armor));
+    }
+
+    /**
+     * Create an Antibot instance with an HMAC validator that checks the submission times
+     *
+     * @param string $session Session
+     * @param TestClock $clock Clock
+     *
+     * @return Antibot Antibot instance
+     */
+    protected function createTimedAntibot(string $session, TestClock $clock): Antibot
+    {
+        $antibot       = $this->createAntibot($session, $clock, 'contact');
+        $hmacValidator = new HmacValidator();
+        $hmacValidator->setSubmissionTimes(100, self::MINIMUM, 2);
+        $antibot->addValidator($hmacValidator);
+
+        return $antibot;
     }
 
     /**

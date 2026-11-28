@@ -592,7 +592,8 @@ class HmacValidator extends AbstractValidator
     {
         // If submission time checks are enabled
         if (!empty($this->submissionTimes)) {
-            if (!empty($antibot->getData())) {
+            // A form sent before, if only under the signature of another session or configuration, is a follow-up
+            if (!empty($antibot->getData()) || $antibot->hasStaleData()) {
                 $hmacParams[] = true;
             }
             $hmacParams[] = $now = $antibot->getClock()->now();

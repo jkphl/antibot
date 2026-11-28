@@ -18,7 +18,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Breaking:** A submission that carries armor of the same form under another signature
   only, issued in another session or before the configuration or the secret changed, fails
   with `HmacValidationException::STALE` instead of being skipped. `Antibot::hasStaleData()`
-  tells it
+  tells it. The armor handed out with such a submission is a follow-up, so
+  that the visitor may send the form again after the follow-up minimum
 - **Breaking:** An armor without an HMAC fails with `MISSING_HMAC` instead of without a reason
 - **Breaking:** Repeated content fails with `ContentValidationException::REPEATED_CONTENT`
   instead of a `BlacklistValidationException`. It no longer counts as a blacklist hit, so
