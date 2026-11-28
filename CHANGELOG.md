@@ -35,6 +35,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   negative maximum, the equality validator a tolerance below 1 (`INVALID_LIMIT`)
 
 ### Fixed
+- The parameter set validator compared only the outermost names, so that an announced
+  `address[city]` refused every submission as carrying an unexpected `address`. Nested
+  names compare as paths now; an announced name covers the ones below it
 - An HMAC that is no string ended the validation with a `TypeError`, and a value in place
   of the Antibot parameters made `ParameterScope::extract()` return a string from a method
   declared to return an array. An HMAC of the wrong type fails with `MISSING_HMAC`, a

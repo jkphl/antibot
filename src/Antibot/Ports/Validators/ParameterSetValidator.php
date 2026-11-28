@@ -99,7 +99,9 @@ class ParameterSetValidator extends AbstractParameterValidator
      */
     public function __construct(array $expected, string $source = self::POST, $scope = null)
     {
-        $this->expected = array_values(array_unique(array_map('strval', $expected)));
+        $this->expected = array_values(array_unique(array_map(function ($name): string {
+            return strval(new ParameterPath($name));
+        }, $expected)));
         $this->source   = $source;
         $this->scope    = ($scope === null) ? null : new ParameterPath($scope);
     }
@@ -187,7 +189,43 @@ class ParameterSetValidator extends AbstractParameterValidator
         }
 
         // Antibot's own parameter is part of the armor, never of the announced set
-        return array_values(array_diff(array_map('strval', array_keys($params)), [$antibot->getParameterPrefix()]));
+        unset($params[$antibot->getParameterPrefix()]);
+
+        return self::flatten($params, []);
+    }
+
+    /**
+     * Return the names of the values in a list of parameters, nested ones in brackets such as "address[city]"
+     *
+     * @param array $params  Parameters
+     * @param string[] $path Names of the enclosing parameters
+     *
+     * @return string[] Names
+     */
+    protected static function flatten(array $params, array $path): array
+    {
+        $names = [];
+        foreach ($params as $name => $value) {
+            $segments = array_merge($path, [strval($name)]);
+            $names    = (is_array($value) && count($value))
+                ? array_merge($names, self::flatten($value, $segments))
+                : array_merge($names, [strval(new ParameterPath($segments))]);
+        }
+
+        return $names;
+    }
+
+    /**
+     * Return whether an announced name covers a submitted one: the same, or one of its enclosing parameters
+     *
+     * @param string $expected  Announced name
+     * @param string $submitted Submitted name
+     *
+     * @return bool
+     */
+    protected static function covers(string $expected, string $submitted): bool
+    {
+        return ($expected === $submitted) || (strpos($submitted, $expected . '[') === 0);
     }
 
     /**
@@ -200,7 +238,15 @@ class ParameterSetValidator extends AbstractParameterValidator
      */
     protected function assertNoUnexpected(array $submitted, Antibot $antibot): void
     {
-        $unexpected = array_diff($submitted, $this->expected);
+        $unexpected = array_filter($submitted, function (string $name): bool {
+            foreach ($this->expected as $expected) {
+                if (self::covers($expected, $name)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
         if (!count($unexpected)) {
             return;
         }
@@ -224,7 +270,15 @@ class ParameterSetValidator extends AbstractParameterValidator
      */
     protected function assertComplete(array $submitted, Antibot $antibot): void
     {
-        $missing = array_diff($this->expected, $submitted);
+        $missing = array_filter($this->expected, function (string $expected) use ($submitted): bool {
+            foreach ($submitted as $name) {
+                if (self::covers($expected, $name)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
         if (!count($missing)) {
             return;
         }

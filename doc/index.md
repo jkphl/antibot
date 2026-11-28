@@ -200,6 +200,11 @@ page counters, tokens — has to be announced or tolerated via `tolerateUnexpect
 
 An optional third argument scopes the comparison, e.g. `'tx_form_formframework'`.
 
+Nested names compare as paths. An announced `address` covers everything below it, such
+as `address[city]` and `address[street]`; an announced `address[city]` covers only itself,
+so that `address[street]` is unexpected and, with `requireComplete()`, a missing city
+fails.
+
 ### BanValidator (15) and DuplicateValidator (30)
 
 Both need to remember something beyond the request and therefore take an

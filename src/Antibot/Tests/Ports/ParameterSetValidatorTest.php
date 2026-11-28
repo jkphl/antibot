@@ -143,6 +143,48 @@ class ParameterSetValidatorTest extends AbstractTestBase
     }
 
     /**
+     * Test that nested names compare as paths: an enclosing name covers its values, a nested one must be sent itself
+     */
+    public function testNestedNames(): void
+    {
+        $nested   = ['name', 'address[city]', 'tags'];
+        $complete = function () use ($nested): ParameterSetValidator {
+            return (new ParameterSetValidator($nested, ParameterSetValidator::POST, 'signup'))->requireComplete();
+        };
+
+        $antibot = $this->createAntibot();
+        $antibot->addValidator($complete());
+        $request = $this->createPostRequest(['signup' => [
+            'name'    => 'Ada',
+            'address' => ['city' => 'Nuremberg'],
+            'tags'    => ['a11y', 'css'],
+        ]]);
+        $this->assertTrue($antibot->validate($request)->isValid());
+
+        $antibot = $this->createAntibot();
+        $antibot->addValidator($complete());
+        $request = $this->createPostRequest(['signup' => [
+            'name'    => 'Ada',
+            'address' => ['city' => 'Nuremberg', 'street' => 'Main'],
+            'tags'    => ['a11y'],
+        ]]);
+        $this->assertSingleError(
+            ParameterSetValidationException::UNEXPECTED_PARAMETER,
+            $antibot->validate($request)
+        );
+
+        // A value in place of "address[city]" is unexpected, and the city missing
+        $request = $this->createPostRequest(['signup' => ['name' => 'Ada', 'address' => 'Nuremberg', 'tags' => ['x']]]);
+        $antibot = $this->createAntibot();
+        $antibot->addValidator($complete());
+        $this->assertSingleError(ParameterSetValidationException::UNEXPECTED_PARAMETER, $antibot->validate($request));
+
+        $antibot = $this->createAntibot();
+        $antibot->addValidator($complete()->tolerateUnexpected());
+        $this->assertSingleError(ParameterSetValidationException::MISSING_PARAMETER, $antibot->validate($request));
+    }
+
+    /**
      * Test that an absent scope is not judged
      */
     public function testAbsentScope(): void
