@@ -4,7 +4,7 @@ All Notable changes to *jkphl/antibot* will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
-## Unreleased
+## 3.0.0 - 2026-11-28
 
 ### Changed
 - **Breaking:** A validator that refuses a request by returning `false` leaves an
